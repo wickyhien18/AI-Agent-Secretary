@@ -1,8 +1,11 @@
+import collections
 import importlib
 import os
+import re
 import time
 import tomllib
 from pathlib import Path
+from time import monotonic
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -21,7 +24,7 @@ MAX_STEPS = 12
 MAX_ROUNDS_PER_STEP = 5
 MAX_TOOL_CHARS = 6000
 KEEP_TURNS = 3
-MAX_WAIT = 30
+MAX_WAIT = 65  # Google asks for ~45 s when the per-minute quota is used up
 MAX_PLAN_STEPS = 3
 NEEDS_QUERY = {"search_products"}
 
@@ -133,6 +136,8 @@ class RateLimitStop(Exception):
 
 
 llm_with_tools = llm_forced = planner_llm = None
+RPM_LIMIT = None
+RECENT_CALLS = collections.deque()
 USAGE = {"calls": 0, "input": 0, "output": 0}
 
 
@@ -147,12 +152,14 @@ def list_models() -> tuple:
 
 
 def use_model(alias=None) -> str:
-    global llm_with_tools, llm_forced, planner_llm
+    global llm_with_tools, llm_forced, planner_llm, RPM_LIMIT
     config = read_models()
     alias = alias or os.getenv("AGENT_MODEL") or config["default"]
     if alias not in config["models"]:
         raise SystemExit(f"Unknown model {alias!r}. Available: {', '.join(config['models'])}")
     settings = dict(config["models"][alias])
+    RPM_LIMIT = settings.pop("rpm", None)  # optional: max requests per minute for this model
+    RECENT_CALLS.clear()
     module_name, class_name = PROVIDERS[settings.pop("provider")]
     chat_class = getattr(importlib.import_module(module_name), class_name)
     llm = chat_class(model=settings.pop("model"), **settings)
@@ -194,28 +201,78 @@ def with_system_prompt(messages: list, only_current_turn: bool = False) -> list:
 
 
 def status_of(error):
-    """HTTP status of an API error: Groq/OpenAI SDKs use .status_code, Google uses .code."""
-    return getattr(error, "status_code", None) or getattr(error, "code", None)
+    """HTTP status of an API error. Groq/OpenAI SDKs set .status_code; Google's client errors
+    set .code, but langchain wraps them ("Error calling model ... 429 RESOURCE_EXHAUSTED"), so
+    look at the cause chain first, then at the message."""
+    err, depth = error, 0
+    while err is not None and depth < 4:
+        code = getattr(err, "status_code", None) or getattr(err, "code", None)
+        if isinstance(code, int):
+            return code
+        err, depth = err.__cause__, depth + 1
+    match = re.search(r"\b([45]\d\d) [A-Z_]{4,}", str(error))
+    return int(match.group(1)) if match else None
+
+
+def retry_wait(error) -> float:
+    """Seconds the server asks us to wait: header, or 'retry in 46.4s' in the message, else 20."""
+    headers = getattr(getattr(error, "response", None), "headers", None) or {}
+    if headers.get("retry-after"):
+        return float(headers["retry-after"])
+    match = re.search(r"retry in ([\d.]+)s", str(error))
+    return float(match.group(1)) if match else 20.0
+
+
+def text_of(content) -> str:
+    """Message text. Some models (Gemini) return a list of blocks instead of a string."""
+    if isinstance(content, str):
+        return content
+    parts = []
+    for block in content or []:
+        if isinstance(block, str):
+            parts.append(block)
+        elif isinstance(block, dict) and block.get("type") == "text":
+            parts.append(block.get("text", ""))
+    return "".join(parts)
+
+
+def throttle() -> None:
+    """Stay under RPM_LIMIT requests per minute so we wait politely instead of hitting 429."""
+    if not RPM_LIMIT:
+        return
+    now = monotonic()
+    while RECENT_CALLS and now - RECENT_CALLS[0] >= 60:
+        RECENT_CALLS.popleft()
+    if len(RECENT_CALLS) >= RPM_LIMIT:
+        pause = 60 - (now - RECENT_CALLS[0]) + 0.5
+        debug(f"pacing: waiting {pause:.0f}s to stay under {RPM_LIMIT} requests/min")
+        time.sleep(pause)
+        now = monotonic()
+        while RECENT_CALLS and now - RECENT_CALLS[0] >= 60:
+            RECENT_CALLS.popleft()
+    RECENT_CALLS.append(monotonic())
 
 
 def invoke_with_retry(model, messages):
     for attempt in range(3):
         try:
+            throttle()
             return model.invoke(messages)
         except Exception as error:
             status = status_of(error)
             if type(error).__name__ in NETWORK_ERRORS or status in RETRY_STATUSES:
                 if attempt == 2:
                     raise NetworkStop(str(error))
-                debug(f"network error, retry in {2*(attempt+1)}s")
-                time.sleep(2 * (attempt + 1))
+                pause = 5 * (attempt + 1)  # overloaded servers need a few seconds, not one
+                debug(f"server/network error ({str(error)[:80]}), retry in {pause}s")
+                time.sleep(pause)
                 continue
             if status != 429:
                 raise
             text = str(error)
-            headers = getattr(getattr(error, "response", None), "headers", None) or {}
-            wait = float(headers.get("retry-after", 20))  # no header (e.g. Google): per-minute quota, wait longer
-            hopeless = "Request too large" in text or "quota" in text.lower() or wait > MAX_WAIT
+            wait = retry_wait(error)
+            daily = any(k in text for k in ("PerDay", "per day", "(TPD)", "insufficient_quota"))
+            hopeless = "Request too large" in text or daily or wait > MAX_WAIT
             if hopeless or attempt == 2:
                 raise RateLimitStop(text)
             debug(f"rate limited, waiting {wait:.0f}s")
@@ -325,7 +382,7 @@ def route_after_executor(state: AgentState) -> str:
     last = state["messages"][-1]
     if getattr(last, "tool_calls", None):
         return "act"
-    text = last.content if isinstance(last.content, str) else ""
+    text = text_of(last.content)
     if text.lstrip().upper().startswith("STUCK") or last_tool_failed(state):
         return "finalizer"
     return "advance_step"
@@ -425,7 +482,9 @@ def finalizer(state: AgentState) -> dict:
                 + [HumanMessage(content=FINALIZER_PROMPT)])
     response = call_llm(messages, "The work is finished, but I could not write the summary.")
     if getattr(response, "tool_calls", None):
-        response = AIMessage(content=response.content or "The work is finished.")
+        response = AIMessage(content=text_of(response.content) or "The work is finished.")
+    elif not isinstance(response.content, str):
+        response = AIMessage(content=text_of(response.content))
     return {"messages": [response]}
 
 
