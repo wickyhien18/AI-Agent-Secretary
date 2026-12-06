@@ -96,6 +96,28 @@ def get_stock(product_id: int) -> str:
 
 
 @tool
+def list_low_stock() -> str:
+    """List products whose total stock is below their minimum stock, most urgent first
+    (up to 30). Use it to decide what to reorder."""
+    conn = store.connect()
+    try:
+        rows = conn.execute(
+            "SELECT p.id, p.name, p.unit, p.min_stock, COALESCE(SUM(b.qty), 0) AS stock "
+            "FROM products p LEFT JOIN batches b ON b.product_id = p.id GROUP BY p.id "
+            "HAVING stock < p.min_stock ORDER BY (p.min_stock - stock) DESC, p.id").fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        return "No product is below its minimum stock."
+    out = [f"{len(rows)} product(s) below minimum stock:"]
+    out += [f"  id={r['id']} | {r['name']} | stock {r['stock']} {r['unit']} / minimum "
+            f"{r['min_stock']} (short by {r['min_stock'] - r['stock']})" for r in rows[:30]]
+    if len(rows) > 30:
+        out.append(f"[{len(rows) - 30} more not shown]")
+    return "\n".join(out)
+
+
+@tool
 def list_expiring(days: int) -> str:
     """List lots that still have stock and expire within the next N days (or are already expired),
     with the value of that stock.
@@ -242,13 +264,14 @@ def adjust_stock(lot_id: int, delta: int, reason: str, user_id: str) -> str:
             f"{lot['qty']} -> {after}. Reason: {reason.strip()}")
 
 
-tools = [search_products, get_stock, list_expiring, sales_summary,
+tools = [search_products, get_stock, list_low_stock, list_expiring, sales_summary,
          draft_purchase_order, adjust_stock]
 tools_by_name = {t.name: t for t in tools}
 
 # Which tools each role may call. Enforced in graph.check_call, not by the model.
 TOOLS_BY_ROLE = {
-    "staff": {"search_products", "get_stock", "list_expiring", "draft_purchase_order"},
+    "staff": {"search_products", "get_stock", "list_low_stock", "list_expiring",
+              "draft_purchase_order"},
     "admin": {t.name for t in tools},
 }
 NEEDS_USER_ID = {"draft_purchase_order", "adjust_stock"}

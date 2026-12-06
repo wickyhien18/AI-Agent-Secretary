@@ -1,19 +1,37 @@
-default = "gpt-oss"
+default = "gemini"
 
-[models.gpt-oss]
-provider = "groq"
-model = "openai/gpt-oss-20b"
-max_retries = 0
-
-[models.qwen]
-provider = "groq"
-model = "qwen/qwen3.8-27b"
-max_tokens = 900
-reasoning_effort = "none"
-
+# --- Gemini (Google AI Studio, free tier: per-minute request limit, so use rpm) ---
 [models.gemini]
 provider = "google"
 model = "gemini-3.5-flash-lite"
 max_retries = 0
 timeout = 60
-rpm = 14
+rpm = 13          # free tier allows 15 requests/minute for this model
+
+# Second Gemini model: its quota is separate from the one above.
+# Fill in the exact model id shown in AI Studio, remove the leading '#', keep rpm at
+# (the limit shown in AI Studio's rate-limit page) minus 1.
+# [models.gemini-flash]
+# provider = "google"
+# model = "<exact id from AI Studio>"
+# max_retries = 0
+# timeout = 60
+# rpm = <limit - 1>
+
+# --- Groq (free tier limits are in TOKENS per minute/day, not requests, so no rpm) ---
+[models.gpt-oss]
+provider = "groq"
+model = "openai/gpt-oss-20b"
+max_retries = 0
+
+[models.gpt-oss-120b]
+provider = "groq"
+model = "openai/gpt-oss-120b"
+max_retries = 0
+
+[models.qwen]
+provider = "groq"
+model = "qwen/qwen3.8-27b"
+max_retries = 0
+max_tokens = 900
+reasoning_effort = "none"

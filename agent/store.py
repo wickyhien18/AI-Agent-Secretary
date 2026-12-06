@@ -92,8 +92,14 @@ PRODUCTS = [
 ]
 
 # Fixed rows that eval tasks rely on (ids are 1-based, in the order above).
-# product 2 (Vitamin C) is low on stock; product 17 (masks) has an expiring lot.
-FIXED_STOCK = {1: [("PARA-A1", 500, 400)], 2: [("VITC-B1", 8, 300)]}
+# products 2, 5, 9, 21 are below their minimum stock; product 17 (masks) has an expiring lot.
+FIXED_STOCK = {
+    1: [("PARA-A1", 500, 400)],
+    2: [("VITC-B1", 8, 300)],      # below minimum (50)
+    5: [("LORA-A1", 30, 200)],     # below minimum
+    9: [("BERB-A1", 12, 150)],     # below minimum
+    21: [("VITD-A1", 45, 300)],    # below minimum
+}
 
 
 def today() -> date:

@@ -52,6 +52,7 @@ Today's date is {today}.
 Tools (a tool the user's role may not use returns an ERROR):
 - search_products(query): find products by name or active ingredient
 - get_stock(product_id): stock of one product, lot by lot (lot ids, quantities, expiry)
+- list_low_stock(): products whose total stock is below their minimum stock
 - list_expiring(days): lots expiring within N days, with the value of that stock
 - sales_summary(from_date, to_date): revenue, units and top products, dates as YYYY-MM-DD
 - draft_purchase_order(items): create a DRAFT order; items is a list of {product_id, qty}.
