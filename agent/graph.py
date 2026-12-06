@@ -192,6 +192,11 @@ def with_system_prompt(messages: list, only_current_turn: bool = False) -> list:
     return [SystemMessage(content=prompt)] + messages
 
 
+def status_of(error):
+    """HTTP status of an API error: Groq/OpenAI SDKs use .status_code, Google uses .code."""
+    return getattr(error, "status_code", None) or getattr(error, "code", None)
+
+
 def invoke_with_retry(model, messages):
     for attempt in range(3):
         try:
@@ -203,11 +208,11 @@ def invoke_with_retry(model, messages):
                 debug(f"network error, retry in {2*(attempt+1)}s")
                 time.sleep(2 * (attempt + 1))
                 continue
-            if getattr(error, "status_code", None) != 429:
+            if status_of(error) != 429:
                 raise
             text = str(error)
             headers = getattr(getattr(error, "response", None), "headers", None) or {}
-            wait = float(headers.get("retry-after", 5))
+            wait = float(headers.get("retry-after", 20))  # no header (e.g. Google): per-minute quota, wait longer
             hopeless = "Request too large" in text or "quota" in text.lower() or wait > MAX_WAIT
             if hopeless or attempt == 2:
                 raise RateLimitStop(text)
@@ -221,7 +226,7 @@ def call_llm(messages: list, fallback_text: str, force_tool: bool = False) -> AI
         try:
             response = invoke_with_retry(model, messages)
         except Exception as error:
-            if getattr(error, "status_code", None) != 400:
+            if status_of(error) != 400:
                 raise
             debug(f"LLM call failed: {error}")
             continue

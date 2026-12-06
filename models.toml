@@ -10,3 +10,9 @@ provider = "groq"
 model = "qwen/qwen3.8-27b"
 max_tokens = 900
 reasoning_effort = "none"
+
+[models.gemini]
+provider = "google"
+model = "gemini-3.8-flash"
+max_retries = 0
+timeout = 30
