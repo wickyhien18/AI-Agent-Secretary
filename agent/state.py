@@ -14,9 +14,10 @@ class AgentState(TypedDict):
     #new messages to the existing ones,
     messages: Annotated[list, add_messages]
 
-    # Path to the codebase currently being inspected.
-    # None when the current question does't involve code at all
-    codebase_path: str | None
+    # Who is asking. Set by the app/CLI, never by the model. The role decides which
+    # tools may run (see agent.tools.TOOLS_BY_ROLE); user_id goes into the audit log.
+    role: str                # "staff" or "admin"
+    user_id: str
 
     # Number of plan -> act -> observe cycles completed so far.
     # Used to hard-stop the loop if the agent keep looping
@@ -24,6 +25,5 @@ class AgentState(TypedDict):
     step_count: int
 
     plan: list[dict]        # ordered list of steps, written once by planner
-    current_step: int      # index into plan, advanced by check_progress
+    current_step: int      # index into plan, advanced by advance_step
     tool_rounds: int
-    partial_reads: dict     # path -> offset where an unfinished read_file stopped

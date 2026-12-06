@@ -1,21 +1,18 @@
 import argparse
-from pathlib import Path
 
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
-from agent.graph import DEBUG, RateLimitStop, NetworkStop, build_graph, list_models, usage_summary, use_model
+from agent.graph import (DEBUG, NetworkStop, RateLimitStop, build_graph, list_models,
+                         usage_summary, use_model)
 
 
-def ask_codebase_path() -> str:
+def ask_role() -> str:
     while True:
-        raw = input("Codebase path (empty = current directory): ")
-        cleaned = "".join(ch for ch in raw if ch.isprintable()).strip()
-        path = Path(cleaned or ".").expanduser().resolve()
-        if path.is_dir():
-            print(f"Using codebase: {path}")
-            return str(path)
-        print(f"Not an existing directory: {path}. Try again.")
+        role = input("Role (staff/admin): ").strip().lower()
+        if role in ("staff", "admin"):
+            return role
+        print("Please type staff or admin.")
 
 
 def handle_interrupts(graph, result: dict, config: dict) -> dict:
@@ -31,6 +28,7 @@ def handle_interrupts(graph, result: dict, config: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description="AI Agent Secretary")
     parser.add_argument("--model", help="model name from models.toml")
+    parser.add_argument("--user", default="demo-user", help="user id written to the audit log")
     parser.add_argument("--list-models", action="store_true", help="show the models and exit")
     args = parser.parse_args()
 
@@ -48,7 +46,8 @@ def main() -> None:
     print(f"Model: {alias}")
 
     config = {"configurable": {"thread_id": "session-1"}}
-    codebase_path = ask_codebase_path()
+    role = ask_role()
+    print(f"Signed in as {args.user} ({role})")
 
     try:
         while True:
@@ -61,12 +60,12 @@ def main() -> None:
                 result = graph.invoke(
                     {
                         "messages": [HumanMessage(content=question)],
-                        "codebase_path": codebase_path,
+                        "role": role,
+                        "user_id": args.user,
                         "step_count": 0,
                         "plan": [],
                         "current_step": 0,
                         "tool_rounds": 0,
-                        "partial_reads": {},
                     },
                     config=config,
                 )
