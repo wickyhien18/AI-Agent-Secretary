@@ -4,7 +4,7 @@ from pathlib import Path
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
-from agent.graph import DEBUG, RateLimitStop, build_graph, list_models, usage_summary, use_model
+from agent.graph import DEBUG, RateLimitStop, NetworkStop, build_graph, list_models, usage_summary, use_model
 
 
 def ask_codebase_path() -> str:
@@ -71,7 +71,7 @@ def main() -> None:
                     config=config,
                 )
                 result = handle_interrupts(graph, result, config)
-            except RateLimitStop as error:
+            except (RateLimitStop, NetworkStop) as error:
                 print(f"\nStopped: {error}")
                 continue
             print(f"\nAgent: {result['messages'][-1].content}")

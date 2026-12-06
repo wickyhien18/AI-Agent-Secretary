@@ -415,6 +415,7 @@ def run_task(label: str, task: Task, repeat: int, verbose: bool) -> dict:
         "tool_errors": sum(1 for r in tool_results if is_error_result(r)),
         "notes": ctx.notes,
         "tools_used": [c["name"] for c in tool_calls],
+        "tool_args": [c.get("args") for c in tool_calls],
         "tool_result_heads": [str(r)[:90] for r in tool_results],
         "answer": answer[:300],
     }
