@@ -104,6 +104,7 @@ REJECTED_TEXT = (
 )
 
 NETWORK_ERRORS = {"APIConnectionError", "APITimeoutError"}
+RETRY_STATUSES = {500, 502, 503, 504}  # provider overload/timeout: worth retrying, unlike 400/401/403
 
 class NetworkStop(Exception):
     pass
@@ -202,13 +203,14 @@ def invoke_with_retry(model, messages):
         try:
             return model.invoke(messages)
         except Exception as error:
-            if type(error).__name__ in NETWORK_ERRORS:
+            status = status_of(error)
+            if type(error).__name__ in NETWORK_ERRORS or status in RETRY_STATUSES:
                 if attempt == 2:
                     raise NetworkStop(str(error))
                 debug(f"network error, retry in {2*(attempt+1)}s")
                 time.sleep(2 * (attempt + 1))
                 continue
-            if status_of(error) != 429:
+            if status != 429:
                 raise
             text = str(error)
             headers = getattr(getattr(error, "response", None), "headers", None) or {}
