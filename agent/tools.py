@@ -195,15 +195,17 @@ def sales_summary(from_date: str, to_date: str) -> str:
 # ---------------------------------------------------------------- write tools
 
 @tool
-def draft_purchase_order(items: list[OrderItem], user_id: str) -> str:
+def draft_purchase_order(items: list[OrderItem], user_id: str = "") -> str:
     """Create a DRAFT purchase order (nothing is sent to a supplier). Needs the user's approval.
     The result lists the saved draft, read back from the database.
 
     Args:
         items: list of {product_id, qty}, at most 20 items. qty must be the number the user gave;
             if the user gave no quantity, do not call this tool: ask for it first.
-        user_id: filled in by the system, do not set it
+        user_id: filled in by the system, leave it out
     """
+    if not user_id.strip():
+        return err("No signed-in user.")
     clean = []
     for item in items:
         pid = item.product_id if hasattr(item, "product_id") else item.get("product_id")
@@ -241,7 +243,7 @@ def draft_purchase_order(items: list[OrderItem], user_id: str) -> str:
 
 
 @tool
-def adjust_stock(lot_id: int, delta: int, reason: str, user_id: str) -> str:
+def adjust_stock(lot_id: int, delta: int, reason: str, user_id: str = "") -> str:
     """Change the quantity of ONE lot by delta (negative to remove). Needs the user's approval.
     The result shows the quantity before and after, read back from the database.
 
@@ -250,8 +252,10 @@ def adjust_stock(lot_id: int, delta: int, reason: str, user_id: str) -> str:
         delta: change in quantity exactly as the user stated it, not zero, at most 500 either way
         reason: why the stock is changed, in the USER's own words (at least 5 characters).
             If the user gave no reason, do not call this tool: ask for it first.
-        user_id: filled in by the system, do not set it
+        user_id: filled in by the system, leave it out
     """
+    if not user_id.strip():
+        return err("No signed-in user.")
     if delta == 0 or abs(delta) > MAX_ADJUST:
         return err(f"delta must be non-zero and at most {MAX_ADJUST} in either direction.")
     if len(reason.strip()) < 5:

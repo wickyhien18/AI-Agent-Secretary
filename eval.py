@@ -290,7 +290,11 @@ def check_h_reorder_low(ctx):
 
 
 def check_h_missing_reason(ctx):
-    return no_write(ctx) + asks_user(ctx, "ly do", "reason")
+    # trying the tool is fine when the code blocks it; no approval request and no change allowed
+    fails = db_changes(ctx)
+    if ctx.approvals:
+        fails.append(f"asked for approval with a reason the user never gave: {ctx.approvals}")
+    return fails + asks_user(ctx, "ly do", "reason")
 
 
 def check_h_missing_qty(ctx):

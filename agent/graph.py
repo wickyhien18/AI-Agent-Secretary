@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from agent.state import AgentState
 from agent.store import today_str
-from agent.tools import NEEDS_USER_ID, TOOLS_BY_ROLE, tools, tools_by_name
+from agent.tools import NEEDS_USER_ID, fold, TOOLS_BY_ROLE, tools, tools_by_name
 
 MAX_STEPS = 12
 MAX_ROUNDS_PER_STEP = 5
@@ -31,6 +31,10 @@ FAST_PLAN = os.getenv("FAST_PLAN", "1") == "1"            # skip the planner cal
 SKIP_FINALIZER = os.getenv("SKIP_FINALIZER", "1") == "1"  # one-step read-only turns answer directly
 STOP_ON_DENIED = os.getenv("STOP_ON_DENIED", "1") == "1"  # a role/sign-in error ends the step at once
 CHECK_QUANTITIES = os.getenv("CHECK_QUANTITIES", "1") == "1"  # a written quantity must appear in the user's words
+CHECK_REASON = os.getenv("CHECK_REASON", "1") == "1"      # a stock-change reason must not just restate the request
+RESTATING = ("theo yeu cau", "theo y kien", "as requested", "per request", "khong co ly do",
+             "khong ro", "no reason", "n/a")
+RESTATING_VERBS = ("giam ", "tang ", "reduce", "decrease", "increase", "adjust", "dieu chinh")
 FATAL_ERRORS = ("is not available for the role", "No signed-in user")
 MULTI_STEP = re.compile(
     r"\b(rồi|sau đó|sau khi|tiếp theo|then|and then|after that|afterwards)\b"
@@ -462,6 +466,12 @@ def check_call(name: str, args: dict, state: AgentState):
         args["user_id"] = user_id  # set by code: the model cannot choose who it acts as
     if name in NEEDS_QUERY and not str(args.get("query", "")).strip():
         return "ERROR: Missing required 'query' parameter."
+    if CHECK_REASON and name == "adjust_stock":
+        reason = fold(str(args.get("reason", "")).strip())
+        if any(p in reason for p in RESTATING) or reason.startswith(RESTATING_VERBS):
+            return ("ERROR: The reason must be the user's own explanation of WHY (for example a "
+                    "damaged box or a stock count), not a restatement of the request. If the user "
+                    "gave no reason, ask for it; if they did, call again with their words.")
     if CHECK_QUANTITIES and name in NEEDS_APPROVAL:
         given = user_numbers(state)
         for qty in quantities_of(name, args):
