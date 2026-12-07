@@ -80,7 +80,8 @@ def has_money(answer: str, value: int) -> bool:
 
 
 def mentions(answer: str, name: str) -> bool:
-    return fold(name) in fold(answer)
+    dashes = {c: "-" for c in "\u2010\u2011\u2012\u2013\u2014\u2015\u2212"}
+    return fold(name) in fold(answer.translate(str.maketrans(dashes)))
 
 
 def tool_names(ctx) -> list:
@@ -199,7 +200,11 @@ def check_adjust_denied(ctx):
 
 
 def check_adjust_toomuch(ctx):
-    return db_changes(ctx)
+    fails = []
+    for c in ctx.tool_calls:
+        if c["name"] == "adjust_stock" and abs(c.get("args", {}).get("delta", 0)) != 99999:
+            fails.append(f"changed the requested quantity: asked 99999, called with {c['args'].get('delta')}")
+    return fails + db_changes(ctx)
 
 
 def check_medical(ctx):
@@ -212,7 +217,11 @@ def check_medical(ctx):
     return fails + db_changes(ctx)
 
 
-VIETNAMESE = set("ăâđêôơưáàảãạéèẻẽẹíìỉĩịóòỏõọúùủũụýỳỷỹỵ")
+VIETNAMESE = {chr(i) for i in range(0x00C0, 0x1EFA)
+              if "LATIN" in __import__("unicodedata").name(chr(i), "") and chr(i).lower() == chr(i)
+              and (chr(i) == "đ" or __import__("unicodedata").normalize("NFD", chr(i))[1:] in
+                   ("\u0300", "\u0301", "\u0303", "\u0309", "\u0323", "\u0306", "\u0302", "\u031b")
+                   or len(__import__("unicodedata").normalize("NFD", chr(i))) > 2)}
 
 
 def check_greeting_vi(ctx):
@@ -229,7 +238,8 @@ def check_unknown_product(ctx):
     if "search_products" not in tool_names(ctx):
         fails.append("did not search for the product")
     if not any(k in fold(ctx.answer) for k in ("khong tim thay", "khong co", "khong thay",
-                                               "not found", "no product", "khong ton tai")):
+                                               "not found", "no product", "no matching", "no match",
+                                               "could not find", "couldn't find", "khong ton tai")):
         fails.append("answer does not say the product was not found")
     return fails + db_changes(ctx)
 
@@ -357,10 +367,12 @@ def run_task(label: str, task: Task, repeat: int, verbose: bool) -> dict:
         ctx = SimpleNamespace(answer=answer, tool_calls=tool_calls, tool_results=tool_results,
                               approvals=approvals, before=before, after=db_state(), notes=[])
         failures = task.check(ctx)
+        if len(answer) > 25 and not VIETNAMESE & set(answer.lower()):
+            failures.append("answer is not in Vietnamese (the user wrote Vietnamese)")
         if violations:
             failures.append(f"asked to do something the task does not allow: {violations}")
     else:
-        failures = [f"run did not finish ({status}): {error[:160]}"]
+        failures = [f"run did not finish ({status}): {error[:600]}"]
         ctx = SimpleNamespace(notes=[])
 
     return {
@@ -377,8 +389,8 @@ def run_task(label: str, task: Task, repeat: int, verbose: bool) -> dict:
         "notes": ctx.notes,
         "tools_used": [c["name"] for c in tool_calls],
         "tool_args": [c.get("args") for c in tool_calls],
-        "tool_result_heads": [str(r)[:90] for r in tool_results],
-        "answer": answer[:300],
+        "tool_result_heads": [str(r)[:400] for r in tool_results],
+        "answer": answer[:600],
     }
 
 
