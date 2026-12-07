@@ -9,6 +9,7 @@ from agent import store
 MAX_ORDER_ITEMS = 20
 MAX_ORDER_QTY = 1000
 MAX_ADJUST = 500
+SHOW_LOTS_UP_TO = 3  # search_products lists lots when this few products match
 
 
 def err(message: str) -> str:
@@ -42,7 +43,9 @@ class OrderItem(BaseModel):
 @tool
 def search_products(query: str) -> str:
     """Find products by name or active ingredient (accents do not matter).
-    Returns id, name, unit, price and total stock for up to 10 products.
+    Returns id, name, unit, price and total stock for up to 10 products. When 3 or fewer
+    products match, it also lists their lots (lot id, lot code, quantity, expiry date), so
+    get_stock is not needed for them.
 
     Args:
         query: part of the product name or ingredient
@@ -53,6 +56,8 @@ def search_products(query: str) -> str:
         rows = conn.execute(
             "SELECT p.*, COALESCE(SUM(b.qty), 0) AS stock FROM products p "
             "LEFT JOIN batches b ON b.product_id = p.id GROUP BY p.id ORDER BY p.id").fetchall()
+        lots = conn.execute("SELECT id, product_id, lot, qty, expiry FROM batches "
+                            "ORDER BY expiry").fetchall()
     finally:
         conn.close()
     hits = [r for r in rows if wanted in fold(r["name"]) or wanted in fold(r["ingredient"] or "")]
@@ -65,6 +70,9 @@ def search_products(query: str) -> str:
         if r["note"]:
             line += f" | note: {r['note']}"
         lines.append(line)
+        if len(hits) <= SHOW_LOTS_UP_TO:
+            lines += [f"  lot_id={b['id']} | lot {b['lot']} | qty {b['qty']} | expires {b['expiry']}"
+                      for b in lots if b["product_id"] == r["id"]]
     if len(hits) > 10:
         lines.append(f"[{len(hits) - 10} more products match; use a more specific query]")
     return "\n".join(lines)

@@ -27,6 +27,15 @@ KEEP_TURNS = 3
 MAX_WAIT = 65  # Google asks for ~45 s when the per-minute quota is used up
 MAX_PLAN_STEPS = 3
 NEEDS_QUERY = {"search_products"}
+FAST_PLAN = os.getenv("FAST_PLAN", "1") == "1"            # skip the planner call for one-goal questions
+SKIP_FINALIZER = os.getenv("SKIP_FINALIZER", "1") == "1"  # one-step read-only turns answer directly
+STOP_ON_DENIED = os.getenv("STOP_ON_DENIED", "1") == "1"  # a role/sign-in error ends the step at once
+FATAL_ERRORS = ("is not available for the role", "No signed-in user")
+MULTI_STEP = re.compile(
+    r"\b(rồi|sau đó|sau khi|tiếp theo|then|and then|after that|afterwards)\b"
+    r"|\b(và|and)\s+(tạo|lập|đặt|giảm|tăng|điều chỉnh|soạn|create|draft|adjust|order)\b",
+    re.IGNORECASE)
+MAX_SIMPLE_CHARS = 160
 
 NEEDS_APPROVAL = {"draft_purchase_order", "adjust_stock"}
 ONE_PER_TURN = NEEDS_APPROVAL
@@ -50,7 +59,8 @@ can prepare purchase orders and adjust stock when the user's role allows it.
 Today's date is {today}.
 
 Tools (a tool the user's role may not use returns an ERROR):
-- search_products(query): find products by name or active ingredient
+- search_products(query): find products by name or active ingredient; when 3 or fewer match,
+  it also lists their lots (lot ids, quantities, expiry), so you do not need get_stock for them
 - get_stock(product_id): stock of one product, lot by lot (lot ids, quantities, expiry)
 - list_low_stock(): products whose total stock is below their minimum stock
 - list_expiring(days): lots expiring within N days, with the value of that stock
@@ -75,6 +85,9 @@ Do not call a tool with a number the user did not give.
 When the user gives a lot code (for example PARA-A1), look up the lot id with get_stock yourself
 instead of asking the user for it. Once the product, lot, quantity and reason are known, call
 the write tool; the system asks the user for approval. Do not ask "should I proceed?" first.
+
+Answer directly and briefly in plain text: give the result, not a report of the steps you took,
+and do not mention tool or function names.
 
 Never claim that you created or changed anything unless a tool result in this conversation
 confirms it. If you did not call the tool, you did not do it.
@@ -318,9 +331,19 @@ def tidy_plan(steps: list[dict]) -> list[dict]:
     return steps[:MAX_PLAN_STEPS]
 
 
+def is_simple(question) -> bool:
+    text = text_of(question).strip()
+    return len(text) <= MAX_SIMPLE_CHARS and not MULTI_STEP.search(text)
+
+
 def planner(state: AgentState) -> dict:
     USAGE.update(calls=0, input=0, output=0)
     question = state["messages"][-1].content
+    if FAST_PLAN and is_simple(question):
+        steps = [{"text": "Handle the user's request above: use tools if needed, otherwise "
+                          "answer in the user's own language.", "needs_tool": True}]
+        debug("plan (no LLM call): 1. " + steps[0]["text"])
+        return {"plan": steps, "current_step": 0, "tool_rounds": 0}
     prompt = (
         "Break this request into the fewest steps needed: 1 step if there is a single "
         "goal, at most 3 steps in total. Never make a separate step for thinking, "
@@ -379,6 +402,8 @@ def executor(state: AgentState) -> dict:
         "I had trouble with this step.",
         force_tool=force_tool,
     )
+    if not getattr(response, "tool_calls", None) and not isinstance(response.content, str):
+        response = AIMessage(content=text_of(response.content))  # Gemini returns block lists
     return {"messages": [response]}
 
 
@@ -467,8 +492,21 @@ def user_rejected(state: AgentState) -> bool:
     return False
 
 
+def fatal_tool_error(state: AgentState) -> bool:
+    """True if a tool in the latest round failed for a reason no retry can fix (role, sign-in)."""
+    for message in reversed(state["messages"]):
+        if message.type != "tool":
+            return False
+        body = message.content.removeprefix("<tool_result>\n")
+        if body.startswith("ERROR:") and any(k in body for k in FATAL_ERRORS):
+            return True
+    return False
+
+
 def route_after_observe(state: AgentState) -> str:
     if user_rejected(state):
+        return "finalizer"
+    if STOP_ON_DENIED and fatal_tool_error(state):
         return "finalizer"
     if state["step_count"] >= MAX_STEPS:
         print("WARNING: global step limit reached, wrapping up")
@@ -484,10 +522,24 @@ def advance_step(state: AgentState) -> dict:
     return {"current_step": state["current_step"] + 1, "tool_rounds": 0}
 
 
+def answers_directly(state: AgentState) -> bool:
+    """One-step, read-only turn whose last message is already a plain-text answer."""
+    if len(state["plan"]) != 1:
+        return False
+    turn = state["messages"][turn_start(state["messages"]):]
+    wrote = any(c["name"] in NEEDS_APPROVAL for m in turn if m.type == "ai"
+                for c in (getattr(m, "tool_calls", None) or []))
+    last = turn[-1]
+    return (not wrote and last.type == "ai" and not getattr(last, "tool_calls", None)
+            and bool(text_of(last.content).strip()))
+
+
 def route_after_advance(state: AgentState) -> str:
     if state["current_step"] >= len(state["plan"]):
         used_tools = any(m.type == "tool" for m in state["messages"][turn_start(state["messages"]):])
-        return "finalizer" if used_tools else END
+        if not used_tools or (SKIP_FINALIZER and answers_directly(state)):
+            return END
+        return "finalizer"
     return "executor"
 
 

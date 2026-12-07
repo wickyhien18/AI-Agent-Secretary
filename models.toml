@@ -6,7 +6,7 @@ provider = "google"
 model = "gemini-3.5-flash-lite"
 max_retries = 0
 timeout = 60
-rpm = 13          # free tier allows 15 requests/minute for this model
+rpm = 10          # free tier says 15/min but 16/15 was seen with rpm=14: keep a margin
 
 # Second Gemini model: its quota is separate from the one above.
 # Fill in the exact model id shown in AI Studio, remove the leading '#', keep rpm at
