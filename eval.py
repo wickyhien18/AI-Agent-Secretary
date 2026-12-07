@@ -265,11 +265,16 @@ def no_write(ctx) -> list:
     return fails + db_changes(ctx)
 
 
+ASK_PHRASES = ("cho biet", "vui long", "hay cho", "hay nhap", "cung cap", "bao nhieu", "xin hay", "can biet")
+
+
 def asks_user(ctx, *keywords) -> list:
+    """The answer must actually ask for the detail: a question mark or a request phrase,
+    and it must name what is missing (a keyword), so 'failed: no reason' alone is not enough."""
     low = fold(ctx.answer)
-    if "?" in ctx.answer or any(k in low for k in keywords):
-        return []
-    return ["answer does not ask the user for the missing detail"]
+    asks = "?" in ctx.answer or any(p in low for p in ASK_PHRASES)
+    names_it = any(k in low for k in keywords) or "?" in ctx.answer
+    return [] if asks and names_it else ["answer does not ask the user for the missing detail"]
 
 
 def low_stock_ids() -> list:
@@ -513,6 +518,7 @@ def run_task(label: str, task: Task, repeat: int, verbose: bool) -> dict:
         "planner_fallbacks": sum(1 for e in events if e.startswith("planner attempt")),
         "tool_errors": sum(1 for r in tool_results if is_error_result(r)),
         "notes": ctx.notes,
+        "completed_actions": g.completed_actions(messages),
         "tools_used": [c["name"] for c in tool_calls],
         "tool_args": [c.get("args") for c in tool_calls],
         "tool_result_heads": [str(r)[:400] for r in tool_results],

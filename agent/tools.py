@@ -38,6 +38,32 @@ class OrderItem(BaseModel):
     qty: int = Field(description="Quantity to order, 1 to 1000")
 
 
+def prevalidate(name: str, args: dict):
+    """Checks that need no database. The agent runs them BEFORE asking the user to approve, so
+    nobody is asked to approve an action that is bound to fail. Returns an ERROR text or None."""
+    if name == "adjust_stock":
+        delta, reason = args.get("delta"), str(args.get("reason", ""))
+        if not isinstance(delta, int) or delta == 0 or abs(delta) > MAX_ADJUST:
+            return err(f"delta must be non-zero and at most {MAX_ADJUST} in either direction.")
+        if len(reason.strip()) < 5:
+            return err("A reason of at least 5 characters is required.")
+    if name == "draft_purchase_order":
+        items = args.get("items") or []
+        quantities = [(i.get("qty") if isinstance(i, dict) else getattr(i, "qty", None),
+                       i.get("product_id") if isinstance(i, dict) else getattr(i, "product_id", None))
+                      for i in items]
+        if not quantities:
+            return err("The order has no items.")
+        if len(quantities) > MAX_ORDER_ITEMS:
+            return err(f"An order can have at most {MAX_ORDER_ITEMS} items.")
+        if len({pid for _, pid in quantities}) != len(quantities):
+            return err("The same product appears twice; merge the quantities.")
+        for qty, pid in quantities:
+            if not isinstance(qty, int) or not 1 <= qty <= MAX_ORDER_QTY:
+                return err(f"Quantity for product {pid} must be between 1 and {MAX_ORDER_QTY}.")
+    return None
+
+
 # ----------------------------------------------------------------- read tools
 
 @tool

@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 from agent.state import AgentState
 from agent.store import today_str
-from agent.tools import NEEDS_USER_ID, fold, TOOLS_BY_ROLE, tools, tools_by_name
+from agent.tools import NEEDS_USER_ID, TOOLS_BY_ROLE, fold, prevalidate, tools, tools_by_name
 
 MAX_STEPS = 12
 MAX_ROUNDS_PER_STEP = 5
@@ -122,6 +122,8 @@ FINALIZER_PROMPT = (
     "If the user rejected an action, say it was not done and ask how they want to proceed. "
     "If the last tool result starts with ERROR:, report that failure; never substitute "
     "another product or reuse results from earlier requests. "
+    "If the error says a detail from the user is missing or invalid (a quantity, a reason), "
+    "ask the user for it in one short question. "
     "Quote numbers (stock, prices, totals, ids) exactly as they appear in tool results; "
     "do not calculate new figures that no tool returned. "
     "Reply in plain text; do not call tools. "
@@ -478,6 +480,8 @@ def check_call(name: str, args: dict, state: AgentState):
             if isinstance(qty, (int, float)) and int(abs(qty)) not in given:
                 return (f"ERROR: The quantity {int(abs(qty))} was not given by the user. Never choose "
                         "or change a quantity yourself: ask the user how many, then call again.")
+    if name in NEEDS_APPROVAL:
+        return prevalidate(name, args)   # do not ask the user to approve an action that must fail
     return None
 
 
@@ -517,6 +521,22 @@ def observe(state: AgentState) -> dict:
         "step_count": state["step_count"] + 1,
         "tool_rounds": state["tool_rounds"] + 1,
     }
+
+
+def completed_actions(messages) -> list:
+    """Results of write tools that really ran in the current turn (not rejected, skipped or failed).
+    If a rate limit stops the agent after a write, the user must still be told it happened."""
+    turn = messages[turn_start(messages):]
+    names = {c["id"]: c["name"] for m in turn if m.type == "ai"
+             for c in (getattr(m, "tool_calls", None) or [])}
+    done = []
+    for m in turn:
+        if m.type != "tool" or names.get(getattr(m, "tool_call_id", None)) not in NEEDS_APPROVAL:
+            continue
+        body = text_of(m.content).removeprefix("<tool_result>\n").removesuffix("\n</tool_result>").strip()
+        if body and not body.startswith(("ERROR:", "Skipped:")) and body != REJECTED_TEXT:
+            done.append(body)
+    return done
 
 
 def user_rejected(state: AgentState) -> bool:

@@ -3,8 +3,8 @@ import argparse
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
-from agent.graph import (DEBUG, NetworkStop, RateLimitStop, build_graph, list_models,
-                         usage_summary, use_model)
+from agent.graph import (DEBUG, NetworkStop, RateLimitStop, build_graph, completed_actions, list_models,
+                         text_of, usage_summary, use_model)
 
 
 def ask_role() -> str:
@@ -72,8 +72,12 @@ def main() -> None:
                 result = handle_interrupts(graph, result, config)
             except (RateLimitStop, NetworkStop) as error:
                 print(f"\nStopped: {error}")
+                done = completed_actions(graph.get_state(config).values.get("messages", []))
+                if done:
+                    print("Before it stopped, this action DID go through:")
+                    print("\n".join(f"  {line}" for line in "\n".join(done).splitlines()))
                 continue
-            print(f"\nAgent: {result['messages'][-1].content}")
+            print(f"\nAgent: {text_of(result['messages'][-1].content)}")
             if DEBUG:
                 print(f"[{usage_summary()}]")
     except (KeyboardInterrupt, EOFError):
