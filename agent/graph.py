@@ -30,6 +30,7 @@ NEEDS_QUERY = {"search_products"}
 FAST_PLAN = os.getenv("FAST_PLAN", "1") == "1"            # skip the planner call for one-goal questions
 SKIP_FINALIZER = os.getenv("SKIP_FINALIZER", "1") == "1"  # one-step read-only turns answer directly
 STOP_ON_DENIED = os.getenv("STOP_ON_DENIED", "1") == "1"  # a role/sign-in error ends the step at once
+CHECK_QUANTITIES = os.getenv("CHECK_QUANTITIES", "1") == "1"  # a written quantity must appear in the user's words
 FATAL_ERRORS = ("is not available for the role", "No signed-in user")
 MULTI_STEP = re.compile(
     r"\b(rồi|sau đó|sau khi|tiếp theo|then|and then|after that|afterwards)\b"
@@ -399,7 +400,7 @@ def executor(state: AgentState) -> dict:
     ))
     response = call_llm(
         with_system_prompt(state["messages"]) + [step_prompt],
-        "I had trouble with this step.",
+        "Xin lỗi, tôi gặp lỗi khi xử lý bước này. Bạn thử lại giúp tôi nhé.",
         force_tool=force_tool,
     )
     if not getattr(response, "tool_calls", None) and not isinstance(response.content, str):
@@ -427,6 +428,25 @@ def route_after_executor(state: AgentState) -> str:
     return "advance_step"
 
 
+def numbers_in(text: str) -> set:
+    """All whole numbers in a text; '1.000' and '1,000' count as 1000."""
+    return {int(re.sub(r"[.,]", "", m)) for m in re.findall(r"\d[\d.,]*", text)}
+
+
+def user_numbers(state: AgentState) -> set:
+    humans = [text_of(m.content) for m in state.get("messages", []) if m.type == "human"][-KEEP_TURNS:]
+    return numbers_in(" ".join(humans))
+
+
+def quantities_of(name: str, args: dict) -> list:
+    if name == "adjust_stock":
+        return [args.get("delta")]
+    if name == "draft_purchase_order":
+        return [(item.get("qty") if isinstance(item, dict) else getattr(item, "qty", None))
+                for item in (args.get("items") or [])]
+    return []
+
+
 def check_call(name: str, args: dict, state: AgentState):
     role = state.get("role")
     allowed = TOOLS_BY_ROLE.get(role, set())
@@ -442,6 +462,12 @@ def check_call(name: str, args: dict, state: AgentState):
         args["user_id"] = user_id  # set by code: the model cannot choose who it acts as
     if name in NEEDS_QUERY and not str(args.get("query", "")).strip():
         return "ERROR: Missing required 'query' parameter."
+    if CHECK_QUANTITIES and name in NEEDS_APPROVAL:
+        given = user_numbers(state)
+        for qty in quantities_of(name, args):
+            if isinstance(qty, (int, float)) and int(abs(qty)) not in given:
+                return (f"ERROR: The quantity {int(abs(qty))} was not given by the user. Never choose "
+                        "or change a quantity yourself: ask the user how many, then call again.")
     return None
 
 
@@ -546,9 +572,9 @@ def route_after_advance(state: AgentState) -> str:
 def finalizer(state: AgentState) -> dict:
     messages = (with_system_prompt(state["messages"], only_current_turn=True)
                 + [HumanMessage(content=FINALIZER_PROMPT)])
-    response = call_llm(messages, "The work is finished, but I could not write the summary.")
+    response = call_llm(messages, "Xin lỗi, tôi đã xử lý xong nhưng không viết được phần tóm tắt.")
     if getattr(response, "tool_calls", None):
-        response = AIMessage(content=text_of(response.content) or "The work is finished.")
+        response = AIMessage(content=text_of(response.content) or "Đã xử lý xong.")
     elif not isinstance(response.content, str):
         response = AIMessage(content=text_of(response.content))
     return {"messages": [response]}

@@ -200,7 +200,8 @@ def draft_purchase_order(items: list[OrderItem], user_id: str) -> str:
     The result lists the saved draft, read back from the database.
 
     Args:
-        items: list of {product_id, qty}, at most 20 items
+        items: list of {product_id, qty}, at most 20 items. qty must be the number the user gave;
+            if the user gave no quantity, do not call this tool: ask for it first.
         user_id: filled in by the system, do not set it
     """
     clean = []
@@ -246,8 +247,9 @@ def adjust_stock(lot_id: int, delta: int, reason: str, user_id: str) -> str:
 
     Args:
         lot_id: lot id from get_stock
-        delta: change in quantity, not zero, at most 500 in either direction
-        reason: why the stock is changed (at least 5 characters)
+        delta: change in quantity exactly as the user stated it, not zero, at most 500 either way
+        reason: why the stock is changed, in the USER's own words (at least 5 characters).
+            If the user gave no reason, do not call this tool: ask for it first.
         user_id: filled in by the system, do not set it
     """
     if delta == 0 or abs(delta) > MAX_ADJUST:
