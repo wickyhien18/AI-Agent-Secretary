@@ -42,13 +42,13 @@ class OrderItem(BaseModel):
 
 @tool
 def search_products(query: str) -> str:
-    """Find products by name or active ingredient (accents do not matter).
+    """Find products by name, active ingredient or lot code (accents do not matter).
     Returns id, name, unit, price and total stock for up to 10 products. When 3 or fewer
     products match, it also lists their lots (lot id, lot code, quantity, expiry date), so
     get_stock is not needed for them.
 
     Args:
-        query: part of the product name or ingredient
+        query: part of the product name, ingredient or lot code
     """
     wanted = fold(query)
     conn = store.connect()
@@ -60,7 +60,9 @@ def search_products(query: str) -> str:
                             "ORDER BY expiry").fetchall()
     finally:
         conn.close()
-    hits = [r for r in rows if wanted in fold(r["name"]) or wanted in fold(r["ingredient"] or "")]
+    lot_hit = {b["product_id"] for b in lots if wanted in fold(b["lot"])}
+    hits = [r for r in rows if wanted in fold(r["name"]) or wanted in fold(r["ingredient"] or "")
+            or r["id"] in lot_hit]
     if not hits:
         return f"No product matches '{query}'."
     lines = []
