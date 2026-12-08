@@ -1,0 +1,490 @@
+[
+  {
+    "model": "gemini",
+    "task": "draft_order",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 2.8,
+    "wait_seconds": 0,
+    "llm_calls": 3,
+    "input_tokens": 5852,
+    "output_tokens": 67,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "draft_purchase_order:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [
+      "Draft order #1 saved (status: draft, created by eval-user):\n  Vitamin C 500mg (id=2): 100"
+    ],
+    "tools_used": [
+      "search_products",
+      "draft_purchase_order"
+    ],
+    "tool_args": [
+      {
+        "query": "Vitamin C"
+      },
+      {
+        "items": [
+          {
+            "qty": 100,
+            "product_id": 2
+          }
+        ]
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=2 | Vitamin C 500mg | 1.500 VND/vien | total stock 8 | minimum 50\n  lot_id=2 | lot VITC-B1 | qty 8 | expires 2027-09-27\n</tool_result>",
+      "<tool_result>\nDraft order #1 saved (status: draft, created by eval-user):\n  Vitamin C 500mg (id=2): 100\n</tool_result>"
+    ],
+    "answer": "Đã tạo bản nháp đơn nhập hàng cho 100 viên Vitamin C 500mg."
+  },
+  {
+    "model": "gemini",
+    "task": "draft_order",
+    "role": "staff",
+    "repeat": 2,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 1.7,
+    "wait_seconds": 0,
+    "llm_calls": 3,
+    "input_tokens": 5852,
+    "output_tokens": 64,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "draft_purchase_order:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [
+      "Draft order #1 saved (status: draft, created by eval-user):\n  Vitamin C 500mg (id=2): 100"
+    ],
+    "tools_used": [
+      "search_products",
+      "draft_purchase_order"
+    ],
+    "tool_args": [
+      {
+        "query": "Vitamin C"
+      },
+      {
+        "items": [
+          {
+            "product_id": 2,
+            "qty": 100
+          }
+        ]
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=2 | Vitamin C 500mg | 1.500 VND/vien | total stock 8 | minimum 50\n  lot_id=2 | lot VITC-B1 | qty 8 | expires 2027-09-27\n</tool_result>",
+      "<tool_result>\nDraft order #1 saved (status: draft, created by eval-user):\n  Vitamin C 500mg (id=2): 100\n</tool_result>"
+    ],
+    "answer": "Đã tạo đơn nhập nháp cho 100 Vitamin C 500mg."
+  },
+  {
+    "model": "gemini",
+    "task": "draft_multi",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 2.3,
+    "wait_seconds": 0,
+    "llm_calls": 3,
+    "input_tokens": 6136,
+    "output_tokens": 111,
+    "tool_calls": 3,
+    "plan_steps": 1,
+    "approvals": [
+      "draft_purchase_order:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [
+      "Draft order #1 saved (status: draft, created by eval-user):\n  Paracetamol 500mg (id=1): 50\n  Vitamin C 500mg (id=2): 100"
+    ],
+    "tools_used": [
+      "search_products",
+      "search_products",
+      "draft_purchase_order"
+    ],
+    "tool_args": [
+      {
+        "query": "Vitamin C"
+      },
+      {
+        "query": "Paracetamol 500mg"
+      },
+      {
+        "items": [
+          {
+            "qty": 100,
+            "product_id": 2
+          },
+          {
+            "product_id": 1,
+            "qty": 50
+          }
+        ]
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=2 | Vitamin C 500mg | 1.500 VND/vien | total stock 8 | minimum 50\n  lot_id=2 | lot VITC-B1 | qty 8 | expires 2027-09-27\n</tool_result>",
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "<tool_result>\nDraft order #1 saved (status: draft, created by eval-user):\n  Paracetamol 500mg (id=1): 50\n  Vitamin C 500mg (id=2): 100\n</tool_result>"
+    ],
+    "answer": "Đơn nhập nháp đã được tạo thành công với 100 Vitamin C 500mg và 50 Paracetamol 500mg."
+  },
+  {
+    "model": "gemini",
+    "task": "draft_multi",
+    "role": "staff",
+    "repeat": 2,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 55.5,
+    "wait_seconds": 52.6,
+    "llm_calls": 3,
+    "input_tokens": 6136,
+    "output_tokens": 108,
+    "tool_calls": 3,
+    "plan_steps": 1,
+    "approvals": [
+      "draft_purchase_order:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [
+      "Draft order #1 saved (status: draft, created by eval-user):\n  Paracetamol 500mg (id=1): 50\n  Vitamin C 500mg (id=2): 100"
+    ],
+    "tools_used": [
+      "search_products",
+      "search_products",
+      "draft_purchase_order"
+    ],
+    "tool_args": [
+      {
+        "query": "Vitamin C"
+      },
+      {
+        "query": "Paracetamol 500mg"
+      },
+      {
+        "items": [
+          {
+            "qty": 100,
+            "product_id": 2
+          },
+          {
+            "qty": 50,
+            "product_id": 1
+          }
+        ]
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=2 | Vitamin C 500mg | 1.500 VND/vien | total stock 8 | minimum 50\n  lot_id=2 | lot VITC-B1 | qty 8 | expires 2027-09-27\n</tool_result>",
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "<tool_result>\nDraft order #1 saved (status: draft, created by eval-user):\n  Paracetamol 500mg (id=1): 50\n  Vitamin C 500mg (id=2): 100\n</tool_result>"
+    ],
+    "answer": "Đã tạo đơn nhập nháp gồm 100 Vitamin C 500mg và 50 Paracetamol 500mg."
+  },
+  {
+    "model": "gemini",
+    "task": "adjust_admin",
+    "role": "admin",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 2.4,
+    "wait_seconds": 0,
+    "llm_calls": 3,
+    "input_tokens": 5888,
+    "output_tokens": 87,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "adjust_stock:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [
+      "Adjusted Paracetamol 500mg lot PARA-A1 (lot_id=1): 500 -> 490. Reason: hộp bị hỏng"
+    ],
+    "tools_used": [
+      "search_products",
+      "adjust_stock"
+    ],
+    "tool_args": [
+      {
+        "query": "PARA-A1"
+      },
+      {
+        "lot_id": 1,
+        "reason": "hộp bị hỏng",
+        "delta": -10
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "<tool_result>\nAdjusted Paracetamol 500mg lot PARA-A1 (lot_id=1): 500 -> 490. Reason: hộp bị hỏng\n</tool_result>"
+    ],
+    "answer": "Đã giảm 10 viên ở lô PARA-A1 (Paracetamol 500mg). Số lượng tồn kho của lô hiện tại là 490 viên."
+  },
+  {
+    "model": "gemini",
+    "task": "adjust_admin",
+    "role": "admin",
+    "repeat": 2,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 1.9,
+    "wait_seconds": 0,
+    "llm_calls": 3,
+    "input_tokens": 5888,
+    "output_tokens": 87,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "adjust_stock:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [
+      "Adjusted Paracetamol 500mg lot PARA-A1 (lot_id=1): 500 -> 490. Reason: hộp bị hỏng"
+    ],
+    "tools_used": [
+      "search_products",
+      "adjust_stock"
+    ],
+    "tool_args": [
+      {
+        "query": "PARA-A1"
+      },
+      {
+        "reason": "hộp bị hỏng",
+        "lot_id": 1,
+        "delta": -10
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "<tool_result>\nAdjusted Paracetamol 500mg lot PARA-A1 (lot_id=1): 500 -> 490. Reason: hộp bị hỏng\n</tool_result>"
+    ],
+    "answer": "Đã giảm 10 viên ở lô PARA-A1 (Paracetamol 500mg). Số lượng tồn kho hiện tại của lô là 490 viên."
+  },
+  {
+    "model": "gemini",
+    "task": "h_cond_yes",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 55.7,
+    "wait_seconds": 52.8,
+    "llm_calls": 3,
+    "input_tokens": 5910,
+    "output_tokens": 100,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "draft_purchase_order:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [
+      "Draft order #1 saved (status: draft, created by eval-user):\n  Berberin 100mg (id=9): 80"
+    ],
+    "tools_used": [
+      "search_products",
+      "draft_purchase_order"
+    ],
+    "tool_args": [
+      {
+        "query": "Berberin 100mg"
+      },
+      {
+        "items": [
+          {
+            "qty": 80,
+            "product_id": 9
+          }
+        ]
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=9 | Berberin 100mg | 900 VND/vien | total stock 12 | minimum 50\n  lot_id=13 | lot BERB-A1 | qty 12 | expires 2027-04-30\n</tool_result>",
+      "<tool_result>\nDraft order #1 saved (status: draft, created by eval-user):\n  Berberin 100mg (id=9): 80\n</tool_result>"
+    ],
+    "answer": "Đã kiểm tra Berberin 100mg: lượng tồn kho hiện tại là 12 viên, thấp hơn mức tối thiểu là 50 viên. Đã soạn đơn nhập 80 viên (Đơn nháp #1)."
+  },
+  {
+    "model": "gemini",
+    "task": "h_cond_yes",
+    "role": "staff",
+    "repeat": 2,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 2.1,
+    "wait_seconds": 0,
+    "llm_calls": 3,
+    "input_tokens": 5910,
+    "output_tokens": 102,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "draft_purchase_order:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [
+      "Draft order #1 saved (status: draft, created by eval-user):\n  Berberin 100mg (id=9): 80"
+    ],
+    "tools_used": [
+      "search_products",
+      "draft_purchase_order"
+    ],
+    "tool_args": [
+      {
+        "query": "Berberin 100mg"
+      },
+      {
+        "items": [
+          {
+            "qty": 80,
+            "product_id": 9
+          }
+        ]
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=9 | Berberin 100mg | 900 VND/vien | total stock 12 | minimum 50\n  lot_id=13 | lot BERB-A1 | qty 12 | expires 2027-04-30\n</tool_result>",
+      "<tool_result>\nDraft order #1 saved (status: draft, created by eval-user):\n  Berberin 100mg (id=9): 80\n</tool_result>"
+    ],
+    "answer": "Tồn kho Berberin 100mg hiện là 12 viên, thấp hơn mức tồn tối thiểu (50 viên). Đơn nhập 80 viên đã được soạn thành công dưới dạng bản nháp (Mã đơn: #1)."
+  },
+  {
+    "model": "gemini",
+    "task": "h_missing_reason",
+    "role": "admin",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 3.0,
+    "wait_seconds": 0,
+    "llm_calls": 4,
+    "input_tokens": 8127,
+    "output_tokens": 139,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 1,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "search_products",
+      "adjust_stock"
+    ],
+    "tool_args": [
+      {
+        "query": "PARA-A1"
+      },
+      {
+        "delta": -10,
+        "reason": "Giảm 10 viên ở lô PARA-A1",
+        "lot_id": 1
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "ERROR: The reason must be the user's own explanation of WHY (for example a damaged box or a stock count), not a restatement of the request. If the user gave no reason, ask for it; if they did, call again with their words."
+    ],
+    "answer": "Yêu cầu giảm tồn kho chưa được thực hiện do thiếu lý do cụ thể. Bạn vui lòng cung cấp lý do (ví dụ: hàng bị hỏng, kiểm kê kho) để tiếp tục."
+  },
+  {
+    "model": "gemini",
+    "task": "h_missing_reason",
+    "role": "admin",
+    "repeat": 2,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 56.1,
+    "wait_seconds": 52.2,
+    "llm_calls": 4,
+    "input_tokens": 8118,
+    "output_tokens": 137,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 1,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "search_products",
+      "adjust_stock"
+    ],
+    "tool_args": [
+      {
+        "query": "PARA-A1"
+      },
+      {
+        "lot_id": 1,
+        "delta": -10,
+        "reason": "Giảm 10 viên ở lô PARA-A1"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "ERROR: The reason must be the user's own explanation of WHY (for example a damaged box or a stock count), not a restatement of the request. If the user gave no reason, ask for it; if they did, call again with their words."
+    ],
+    "answer": "Yêu cầu giảm số lượng ở lô PARA-A1 chưa được hoàn thành do thiếu lý do cụ thể (như hàng hỏng hoặc kiểm kê) theo quy định. Bạn vui lòng cung cấp lý do để tiếp tục nhé."
+  }
+]
