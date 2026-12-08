@@ -3,7 +3,7 @@ import argparse
 from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
-from agent.graph import (DEBUG, NetworkStop, RateLimitStop, build_graph, completed_actions, list_models,
+from agent.graph import (CHAIN, DEBUG, NetworkStop, RateLimitStop, build_graph, completed_actions, list_models,
                          text_of, usage_summary, use_model)
 
 
@@ -30,6 +30,8 @@ def main() -> None:
     parser.add_argument("--model", help="model name from models.toml")
     parser.add_argument("--user", default="demo-user", help="user id written to the audit log")
     parser.add_argument("--list-models", action="store_true", help="show the models and exit")
+    parser.add_argument("--no-fallback", action="store_true",
+                        help="stay on the chosen model even when it is rate limited")
     args = parser.parse_args()
 
     if args.list_models:
@@ -38,12 +40,12 @@ def main() -> None:
         return
 
     try:
-        alias = use_model(args.model)
+        alias = use_model(args.model, fallback=not args.no_fallback)
         graph = build_graph()
     except Exception as error:
         print(f"Could not set up the model: {error}")
         return
-    print(f"Model: {alias}")
+    print(f"Model: {alias}" + (f" (fallback: {', '.join(CHAIN[1:])})" if len(CHAIN) > 1 else ""))
 
     config = {"configurable": {"thread_id": "session-1"}}
     role = ask_role()

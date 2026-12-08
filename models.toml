@@ -7,6 +7,9 @@ model = "gemini-3.5-flash-lite"
 max_retries = 0
 timeout = 60
 rpm = 10          # free tier says 15/min but 16/15 was seen with rpm=14: keep a margin
+# Used by cli.py when this model is rate limited or unreachable, in this order. eval.py never
+# uses it: an evaluation runs one fixed model.
+fallback = ["gemini-31", "gpt-oss"]
 
 # Second Gemini model: separate quota (15 RPM, 500 RPD in AI Studio), same API, same tool format.
 [models.gemini-31]

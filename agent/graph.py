@@ -1,5 +1,6 @@
 import collections
 import importlib
+import json
 import os
 import re
 import time
@@ -26,6 +27,7 @@ MAX_TOOL_CHARS = 6000
 KEEP_TURNS = 3
 MAX_WAIT = 65  # Google asks for ~45 s when the per-minute quota is used up
 MAX_PLAN_STEPS = 3
+SWITCH_AFTER = 10  # with a fallback model ready, do not wait longer than this (seconds) on one model
 NEEDS_QUERY = {"search_products"}
 FAST_PLAN = os.getenv("FAST_PLAN", "1") == "1"            # skip the planner call for one-goal questions
 SKIP_FINALIZER = os.getenv("SKIP_FINALIZER", "1") == "1"  # one-step read-only turns answer directly
@@ -176,6 +178,14 @@ RPM_LIMIT = None
 RECENT_CALLS = collections.deque()
 USAGE = {"calls": 0, "input": 0, "output": 0}
 
+# Model chain (primary first, then fallbacks). A single entry, or an empty chain, means no fallback.
+CHAIN: list = []
+ACTIVE = None
+RUNTIMES: dict = {}     # alias -> built model objects, created on first use
+COOLDOWN: dict = {}     # alias -> monotonic time before which the model is not used
+USED = collections.Counter()  # alias -> successful LLM calls in the current question
+NORMALIZE = False       # send history as plain text (after a switch: signatures/blocks are model-specific)
+
 
 def read_models() -> dict:
     with MODELS_FILE.open("rb") as handle:
@@ -187,21 +197,53 @@ def list_models() -> tuple:
     return list(config["models"]), config["default"]
 
 
-def use_model(alias=None) -> str:
-    global llm_with_tools, llm_forced, planner_llm, RPM_LIMIT
+def build_runtime(alias: str, config=None) -> dict:
+    config = config or read_models()
+    settings = dict(config["models"][alias])
+    settings.pop("fallback", None)
+    rpm = settings.pop("rpm", None)  # optional: max requests per minute for this model
+    provider = settings.pop("provider")
+    module_name, class_name = PROVIDERS[provider]
+    chat_class = getattr(importlib.import_module(module_name), class_name)
+    llm = chat_class(model=settings.pop("model"), **settings)
+    return {
+        "alias": alias, "provider": provider, "rpm": rpm, "recent": collections.deque(),
+        "with_tools": llm.bind_tools(tools),
+        "forced": llm.bind_tools(tools, tool_choice="any"),
+        "planner": llm.with_structured_output(Plan, include_raw=True),
+    }
+
+
+def activate(alias: str) -> None:
+    """Make `alias` the model that answers; builds it on first use."""
+    global llm_with_tools, llm_forced, planner_llm, RPM_LIMIT, RECENT_CALLS, ACTIVE
+    if alias not in RUNTIMES:
+        RUNTIMES[alias] = build_runtime(alias)
+    runtime = RUNTIMES[alias]
+    llm_with_tools, llm_forced, planner_llm = runtime["with_tools"], runtime["forced"], runtime["planner"]
+    RPM_LIMIT, RECENT_CALLS, ACTIVE = runtime["rpm"], runtime["recent"], alias
+
+
+def use_model(alias=None, fallback: bool = False) -> str:
+    """Select the primary model. With fallback=True, the models listed in its `fallback` setting
+    take over when it is rate limited or unreachable (see switch_model)."""
     config = read_models()
     alias = alias or os.getenv("AGENT_MODEL") or config["default"]
     if alias not in config["models"]:
         raise SystemExit(f"Unknown model {alias!r}. Available: {', '.join(config['models'])}")
-    settings = dict(config["models"][alias])
-    RPM_LIMIT = settings.pop("rpm", None)  # optional: max requests per minute for this model
-    RECENT_CALLS.clear()
-    module_name, class_name = PROVIDERS[settings.pop("provider")]
-    chat_class = getattr(importlib.import_module(module_name), class_name)
-    llm = chat_class(model=settings.pop("model"), **settings)
-    llm_with_tools = llm.bind_tools(tools)
-    llm_forced = llm.bind_tools(tools, tool_choice="any")
-    planner_llm = llm.with_structured_output(Plan, include_raw=True)
+    chain = [alias]
+    if fallback:
+        for name in config["models"][alias].get("fallback", []):
+            if name not in config["models"]:
+                raise SystemExit(f"Unknown fallback model {name!r} for {alias!r}")
+            if name not in chain:
+                chain.append(name)
+    RUNTIMES.clear(); COOLDOWN.clear(); USED.clear()
+    RUNTIMES[alias] = build_runtime(alias, config)   # the primary must work now; fallbacks are built lazily
+    CHAIN[:] = chain
+    global NORMALIZE
+    NORMALIZE = False
+    activate(alias)
     return alias
 
 
@@ -211,8 +253,11 @@ def debug(message: str) -> None:
 
 
 def usage_summary() -> str:
-    return (f"LLM calls: {USAGE['calls']}, input tokens: {USAGE['input']}, "
+    text = (f"LLM calls: {USAGE['calls']}, input tokens: {USAGE['input']}, "
             f"output tokens: {USAGE['output']}")
+    if len(CHAIN) > 1 and USED:
+        text += ", models: " + ", ".join(f"{name}={count}" for name, count in USED.items())
+    return text
 
 
 def turn_start(messages) -> int:
@@ -272,6 +317,111 @@ def text_of(content) -> str:
     return "".join(parts)
 
 
+def seconds_until_google_reset() -> float:
+    """Google's daily free quota resets at midnight Pacific time."""
+    try:
+        from datetime import datetime, timedelta
+        from zoneinfo import ZoneInfo
+        now = datetime.now(ZoneInfo("America/Los_Angeles"))
+        reset = (now + timedelta(days=1)).replace(hour=0, minute=0, second=1, microsecond=0)
+        return (reset - now).total_seconds()
+    except Exception:
+        return 6 * 3600.0
+
+
+def cooldown_for(text: str, wait: float, daily: bool, too_large: bool) -> float:
+    if daily:
+        provider = RUNTIMES.get(ACTIVE, {}).get("provider")
+        return seconds_until_google_reset() if provider == "google" else 3600.0  # Groq's TPD is rolling
+    if too_large:
+        return 300.0
+    return wait + 1
+
+
+def has_fallback() -> bool:
+    """True if another model of the chain is not cooling down."""
+    now = monotonic()
+    return any(name != ACTIVE and COOLDOWN.get(name, 0) <= now for name in CHAIN)
+
+
+def switch_model(error) -> bool:
+    """Move to the next model of the chain after a rate-limit or network stop. False if none is left."""
+    global NORMALIZE
+    old = ACTIVE
+    default = 60.0 if isinstance(error, NetworkStop) else 300.0
+    COOLDOWN[old] = monotonic() + (getattr(error, "cooldown", None) or default)
+    for name in CHAIN:
+        if name == old or COOLDOWN.get(name, 0) > monotonic():
+            continue
+        try:
+            activate(name)
+        except Exception as problem:   # missing key, missing package...
+            COOLDOWN[name] = monotonic() + 3600
+            debug(f"fallback {name} cannot be used: {problem!r}")
+            continue
+        NORMALIZE = True
+        reason = "lỗi mạng/máy chủ" if isinstance(error, NetworkStop) else "hết hạn mức hoặc phải chờ lâu"
+        print(f"[Đã chuyển từ {old} sang model dự phòng {name}: {reason}]")
+        return True
+    return False
+
+
+def prefer_primary() -> None:
+    """At the start of a question: go back to the first model of the chain that is usable again."""
+    global NORMALIZE
+    if len(CHAIN) < 2:
+        return
+    now = monotonic()
+    ready = [name for name in CHAIN if COOLDOWN.get(name, 0) <= now]
+    target = ready[0] if ready else min(CHAIN, key=lambda name: COOLDOWN.get(name, 0))
+    if target != ACTIVE:
+        try:
+            activate(target)
+            print(f"[Quay lại model {target}]" if target == CHAIN[0] else f"[Dùng model dự phòng {target}]")
+        except Exception as problem:
+            COOLDOWN[target] = now + 3600
+            debug(f"cannot use {target}: {problem!r}")
+    NORMALIZE = ACTIVE != CHAIN[0]
+
+
+def plain_history(messages: list) -> list:
+    """Copy of the messages with tool calls and tool results written as plain text, so any model
+    can read a conversation another model produced (thought signatures and content blocks are
+    model-specific). The stored messages are never changed."""
+    out, names = [], {}
+
+    def add(text):
+        if out and out[-1].type == "ai":
+            out[-1] = AIMessage(content=text_of(out[-1].content) + "\n" + text)
+        else:
+            out.append(AIMessage(content=text))
+
+    for m in messages:
+        calls = getattr(m, "tool_calls", None) if m.type == "ai" else None
+        if m.type == "ai":
+            text = text_of(m.content)
+            if text:
+                add(text)
+            for c in calls or []:
+                names[c["id"]] = c["name"]
+                add(f"[called {c['name']} with {json.dumps(c['args'], ensure_ascii=False)}]")
+        elif m.type == "tool":
+            add(f"[result of {names.get(m.tool_call_id, 'a tool')}]\n{text_of(m.content)}")
+        else:
+            out.append(m)
+    return out
+
+
+def run_with_fallback(call):
+    """Run call(); on a rate-limit or network stop switch to the next model and run it again."""
+    while True:
+        try:
+            return call()
+        except (RateLimitStop, NetworkStop) as error:
+            if not switch_model(error):
+                raise
+
+
 def throttle() -> None:
     """Stay under RPM_LIMIT requests per minute so we wait politely instead of hitting 429."""
     if not RPM_LIMIT:
@@ -281,6 +431,10 @@ def throttle() -> None:
         RECENT_CALLS.popleft()
     if len(RECENT_CALLS) >= RPM_LIMIT:
         pause = 60 - (now - RECENT_CALLS[0]) + 0.5
+        if pause > SWITCH_AFTER and has_fallback():
+            stop = RateLimitStop(f"pacing: {RPM_LIMIT} requests/min used up")
+            stop.cooldown = pause
+            raise stop
         debug(f"pacing: waiting {pause:.0f}s to stay under {RPM_LIMIT} requests/min")
         time.sleep(pause)
         now = monotonic()
@@ -297,8 +451,10 @@ def invoke_with_retry(model, messages):
         except Exception as error:
             status = status_of(error)
             if type(error).__name__ in NETWORK_ERRORS or status in RETRY_STATUSES:
-                if attempt == 2:
-                    raise NetworkStop(str(error))
+                if attempt == 2 or (attempt == 1 and has_fallback()):
+                    stop = NetworkStop(str(error))
+                    stop.cooldown = 60.0
+                    raise stop
                 pause = 5 * (attempt + 1)  # overloaded servers need a few seconds, not one
                 debug(f"server/network error ({str(error)[:80]}), retry in {pause}s")
                 time.sleep(pause)
@@ -308,7 +464,12 @@ def invoke_with_retry(model, messages):
             text = str(error)
             wait = retry_wait(error)
             daily = any(k in text for k in ("PerDay", "per day", "(TPD)", "insufficient_quota"))
-            hopeless = "Request too large" in text or daily or wait > MAX_WAIT
+            too_large = "Request too large" in text
+            hopeless = too_large or daily or wait > MAX_WAIT
+            if has_fallback() and (hopeless or wait > SWITCH_AFTER):
+                stop = RateLimitStop(text)           # another model is ready: do not wait here
+                stop.cooldown = cooldown_for(text, wait, daily, too_large)
+                raise stop
             if hopeless or attempt == 2:
                 raise RateLimitStop(text)
             debug(f"rate limited, waiting {wait:.0f}s")
@@ -316,6 +477,11 @@ def invoke_with_retry(model, messages):
 
 
 def call_llm(messages: list, fallback_text: str, force_tool: bool = False) -> AIMessage:
+    return run_with_fallback(lambda: call_llm_once(
+        plain_history(messages) if NORMALIZE else messages, fallback_text, force_tool))
+
+
+def call_llm_once(messages: list, fallback_text: str, force_tool: bool = False) -> AIMessage:
     models = [llm_forced, llm_forced, llm_with_tools] if force_tool else [llm_with_tools] * 2
     for model in models:
         try:
@@ -329,6 +495,7 @@ def call_llm(messages: list, fallback_text: str, force_tool: bool = False) -> AI
         USAGE["calls"] += 1
         USAGE["input"] += usage.get("input_tokens", 0)
         USAGE["output"] += usage.get("output_tokens", 0)
+        USED[ACTIVE] += 1
         return response
     return AIMessage(content=fallback_text)
 
@@ -347,6 +514,8 @@ def is_simple(question) -> bool:
 
 def planner(state: AgentState) -> dict:
     USAGE.update(calls=0, input=0, output=0)
+    USED.clear()
+    prefer_primary()
     question = state["messages"][-1].content
     if FAST_PLAN and is_simple(question):
         steps = [{"text": "Handle the user's request above: use tools if needed, otherwise "
@@ -367,11 +536,12 @@ def planner(state: AgentState) -> dict:
     steps = []
     for attempt in range(2):
         try:
-            out = invoke_with_retry(planner_llm, prompt)
+            out = run_with_fallback(lambda: invoke_with_retry(planner_llm, prompt))
             usage = getattr(out.get("raw"), "usage_metadata", None) or {}
             USAGE["calls"] += 1
             USAGE["input"] += usage.get("input_tokens", 0)
             USAGE["output"] += usage.get("output_tokens", 0)
+            USED[ACTIVE] += 1
             parsed = out.get("parsed")
             if parsed is not None:
                 steps = [{"text": s.text, "needs_tool": s.needs_tool} for s in parsed.steps]
