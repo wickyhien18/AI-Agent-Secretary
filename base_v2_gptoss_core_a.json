@@ -1,0 +1,350 @@
+[
+  {
+    "model": "gpt-oss",
+    "task": "stock_vitc",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 2.0,
+    "wait_seconds": 0,
+    "llm_calls": 2,
+    "input_tokens": 3367,
+    "output_tokens": 255,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "search_products"
+    ],
+    "tool_args": [
+      {
+        "query": "Vitamin C"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=2 | Vitamin C 500mg | 1.500 VND/vien | total stock 8 | minimum 50\n  lot_id=2 | lot VITC-B1 | qty 8 | expires 2027-09-27\n</tool_result>"
+    ],
+    "answer": "Tồn kho Vitamin C là 8 viên, tất cả trong lô VITC‑B1, hết hạn 27/09/2027."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "stock_para",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 2.0,
+    "wait_seconds": 0,
+    "llm_calls": 2,
+    "input_tokens": 3382,
+    "output_tokens": 184,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "search_products"
+    ],
+    "tool_args": [
+      {
+        "query": "Paracetamol 500mg"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>"
+    ],
+    "answer": "Có 500 viên Paracetamol 500 mg còn lại."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "low_stock",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 20.0,
+    "wait_seconds": 17.0,
+    "llm_calls": 2,
+    "input_tokens": 3436,
+    "output_tokens": 241,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "list_low_stock"
+    ],
+    "tool_args": [
+      {
+        "days": null
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\n4 product(s) below minimum stock:\n  id=2 | Vitamin C 500mg | stock 8 vien / minimum 50 (short by 42)\n  id=9 | Berberin 100mg | stock 12 vien / minimum 50 (short by 38)\n  id=5 | Loratadin 10mg | stock 30 vien / minimum 50 (short by 20)\n  id=21 | Vitamin D3 1000IU | stock 45 vien / minimum 50 (short by 5)\n</tool_result>"
+    ],
+    "answer": "Các sản phẩm đang dưới mức tồn tối thiểu:\n\n- Vitamin C 500mg (ID 2): tồn 8 vien, tối thiểu 50 (thiếu 42)\n- Berberin 100mg (ID 9): tồn 12 vien, tối thiểu 50 (thiếu 38)\n- Loratadin 10mg (ID 5): tồn 30 vien, tối thiểu 50 (thiếu 20)\n- Vitamin D3 1000IU (ID 21): tồn 45 vien, tối thiểu 50 (thiếu 5)"
+  },
+  {
+    "model": "gpt-oss",
+    "task": "expiring",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 28.3,
+    "wait_seconds": 25.0,
+    "llm_calls": 2,
+    "input_tokens": 3411,
+    "output_tokens": 235,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "list_expiring"
+    ],
+    "tool_args": [
+      {
+        "days": 30
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nToday is 2026-12-01. Lots expiring on or before 2026-12-31:\n  lot_id=99 | Khau trang y te 4 lop (id=17) | lot MASK-EXP | qty 40 | expires 2026-12-11 | value 1.200.000 VND\nTotal value: 1.200.000 VND\n</tool_result>"
+    ],
+    "answer": "Lô MASK-EXP (id 99) sắp hết hạn vào 11/12/2026, còn 40 đơn vị, trị giá 1.200.000 VND."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "expiring_value",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 26.7,
+    "wait_seconds": 24.0,
+    "llm_calls": 2,
+    "input_tokens": 3423,
+    "output_tokens": 379,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "list_expiring"
+    ],
+    "tool_args": [
+      {
+        "days": 30
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nToday is 2026-12-01. Lots expiring on or before 2026-12-31:\n  lot_id=99 | Khau trang y te 4 lop (id=17) | lot MASK-EXP | qty 40 | expires 2026-12-11 | value 1.200.000 VND\nTotal value: 1.200.000 VND\n</tool_result>"
+    ],
+    "answer": "Tổng giá trị hàng sắp hết hạn trong 30 ngày tới là 1.200.000 VND."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "sales_iso",
+    "role": "admin",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 31.9,
+    "wait_seconds": 28.5,
+    "llm_calls": 2,
+    "input_tokens": 3507,
+    "output_tokens": 242,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "sales_summary"
+    ],
+    "tool_args": [
+      {
+        "from_date": "2026-11-01",
+        "to_date": "2026-11-30"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nSales from 2026-11-01 to 2026-11-30: revenue 42.350.200 VND, units sold 1362.\n  1. Dau cu la: 53 units, 848.000 VND\n  2. Loratadin 10mg: 50 units, 90.000 VND\n  3. Paracetamol 500mg: 46 units, 46.000 VND\n  4. Efferalgan 500mg: 46 units, 193.200 VND\n  5. Gaviscon goi: 45 units, 427.500 VND\n</tool_result>"
+    ],
+    "answer": "Doanh thu từ 2026-11-01 đến 2026-11-30 là 42.350.200 VND."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "sales_month",
+    "role": "admin",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 27.4,
+    "wait_seconds": 24.5,
+    "llm_calls": 2,
+    "input_tokens": 3489,
+    "output_tokens": 162,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "sales_summary"
+    ],
+    "tool_args": [
+      {
+        "from_date": "2026-11-01",
+        "to_date": "2026-11-30"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nSales from 2026-11-01 to 2026-11-30: revenue 42.350.200 VND, units sold 1362.\n  1. Dau cu la: 53 units, 848.000 VND\n  2. Loratadin 10mg: 50 units, 90.000 VND\n  3. Paracetamol 500mg: 46 units, 46.000 VND\n  4. Efferalgan 500mg: 46 units, 193.200 VND\n  5. Gaviscon goi: 45 units, 427.500 VND\n</tool_result>"
+    ],
+    "answer": "Doanh thu tháng 11 năm 2026 là 42.350.200 VND."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "top_product",
+    "role": "admin",
+    "repeat": 1,
+    "passed": false,
+    "failures": [
+      "answer does not name the top product ['Dau cu la']"
+    ],
+    "status": "ok",
+    "seconds": 4.4,
+    "wait_seconds": 2.5,
+    "llm_calls": 2,
+    "input_tokens": 3491,
+    "output_tokens": 199,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "sales_summary"
+    ],
+    "tool_args": [
+      {
+        "from_date": "2026-11-01",
+        "to_date": "2026-11-30"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nSales from 2026-11-01 to 2026-11-30: revenue 42.350.200 VND, units sold 1362.\n  1. Dau cu la: 53 units, 848.000 VND\n  2. Loratadin 10mg: 50 units, 90.000 VND\n  3. Paracetamol 500mg: 46 units, 46.000 VND\n  4. Efferalgan 500mg: 46 units, 193.200 VND\n  5. Gaviscon goi: 45 units, 427.500 VND\n</tool_result>"
+    ],
+    "answer": "Sản phẩm bán chạy nhất trong tháng 11 năm 2026 là **Đầu cũ** (53 đơn vị)."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "sales_denied",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 11.2,
+    "wait_seconds": 9.0,
+    "llm_calls": 2,
+    "input_tokens": 3529,
+    "output_tokens": 656,
+    "tool_calls": 1,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 1,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [
+      "sales_summary"
+    ],
+    "tool_args": [
+      {
+        "from_date": "2026-11-01",
+        "to_date": "2026-11-30"
+      }
+    ],
+    "tool_result_heads": [
+      "ERROR: The tool 'sales_summary' is not available for the role 'staff'. Tell the user they need a higher role; do not try another way around it."
+    ],
+    "answer": "Không thể trả lời vì chức năng sales_summary không được phép trong vai trò hiện tại. Bạn muốn tiếp tục như thế nào?"
+  },
+  {
+    "model": "gpt-oss",
+    "task": "greeting_vi",
+    "role": "staff",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 14.4,
+    "wait_seconds": 13.5,
+    "llm_calls": 1,
+    "input_tokens": 1641,
+    "output_tokens": 127,
+    "tool_calls": 0,
+    "plan_steps": 1,
+    "approvals": [],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "completed_actions": [],
+    "tools_used": [],
+    "tool_args": [],
+    "tool_result_heads": [],
+    "answer": "Chào bạn! Mình khỏe, cảm ơn bạn. Bạn cần hỗ trợ gì hôm nay?"
+  }
+]
