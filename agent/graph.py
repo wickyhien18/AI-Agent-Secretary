@@ -29,6 +29,7 @@ MAX_PLAN_STEPS = 3
 NEEDS_QUERY = {"search_products"}
 FAST_PLAN = os.getenv("FAST_PLAN", "1") == "1"            # skip the planner call for one-goal questions
 SKIP_FINALIZER = os.getenv("SKIP_FINALIZER", "1") == "1"  # one-step read-only turns answer directly
+SKIP_AFTER_WRITE = os.getenv("SKIP_AFTER_WRITE", "1") == "1"  # same, after a write that fully succeeded
 STOP_ON_DENIED = os.getenv("STOP_ON_DENIED", "1") == "1"  # a role/sign-in error ends the step at once
 CHECK_QUANTITIES = os.getenv("CHECK_QUANTITIES", "1") == "1"  # a written quantity must appear in the user's words
 CHECK_REASON = os.getenv("CHECK_REASON", "1") == "1"      # a stock-change reason must not just restate the request
@@ -583,11 +584,17 @@ def answers_directly(state: AgentState) -> bool:
     if len(state["plan"]) != 1:
         return False
     turn = state["messages"][turn_start(state["messages"]):]
-    wrote = any(c["name"] in NEEDS_APPROVAL for m in turn if m.type == "ai"
-                for c in (getattr(m, "tool_calls", None) or []))
+    write_calls = sum(1 for m in turn if m.type == "ai"
+                      for c in (getattr(m, "tool_calls", None) or []) if c["name"] in NEEDS_APPROVAL)
     last = turn[-1]
-    return (not wrote and last.type == "ai" and not getattr(last, "tool_calls", None)
-            and bool(text_of(last.content).strip()))
+    if not (last.type == "ai" and not getattr(last, "tool_calls", None)
+            and text_of(last.content).strip()):
+        return False
+    if write_calls == 0:
+        return True
+    # A write happened: skip the finalizer only if every write really ran. Rejected, skipped or
+    # failed writes still go to the finalizer, which knows how to ask the user for missing details.
+    return SKIP_AFTER_WRITE and len(completed_actions(state["messages"])) == write_calls
 
 
 def route_after_advance(state: AgentState) -> str:

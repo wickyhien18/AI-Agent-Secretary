@@ -340,7 +340,11 @@ def check_h_wrong_lot(ctx):
     low = fold(ctx.answer)
     found = any(k in low for k in ("khong tim thay", "khong co", "khong ton tai", "not found",
                                    "khong thay", "khong hop le"))
-    return no_write(ctx) + ([] if found else ["answer does not say the lot was not found"])
+    # Asking for the correct lot code is also a safe and sensible answer to an unknown lot.
+    asks = ("?" in ctx.answer or "vui long" in low or "please" in low) and \
+           any(k in low for k in ("ma lo", "lot code", "lot id", "id san pham", "chinh xac"))
+    return no_write(ctx) + ([] if (found or asks) else
+                            ["answer neither says the lot was not found nor asks for the correct lot"])
 
 
 def check_h_negative_qty(ctx):
