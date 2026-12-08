@@ -96,7 +96,10 @@ instead of asking the user for it. Once the product, lot, quantity and reason ar
 the write tool; the system asks the user for approval. Do not ask "should I proceed?" first.
 
 Answer directly and briefly in plain text: give the result, not a report of the steps you took,
-and do not mention tool or function names.
+and do not mention tool or function names. Write your own sentence in the user's language: never
+paste a tool result or its English wording (such as "saved (status: draft ...)") into the answer.
+Copy product names, lot codes and numbers exactly as the tool result shows them; do not translate
+them or add accents to them.
 
 Never claim that you created or changed anything unless a tool result in this conversation
 confirms it. If you did not call the tool, you did not do it.
@@ -654,8 +657,9 @@ def check_call(name: str, args: dict, state: AgentState):
     if name not in tools_by_name:
         return f"ERROR: Unknown tool '{name}'. Available tools: {', '.join(sorted(allowed))}."
     if name not in allowed:
-        return (f"ERROR: The tool '{name}' is not available for the role {role!r}. "
-                "Tell the user they need a higher role; do not try another way around it.")
+        roles = ", ".join(sorted(r for r, names in TOOLS_BY_ROLE.items() if name in names))
+        return (f"ERROR: This action is not available for the role {role!r}; it needs the role: {roles}. "
+                "Tell the user which role they need, without naming any tool; do not try another way around it.")
     if name in NEEDS_USER_ID:
         user_id = state.get("user_id")
         if not user_id:
