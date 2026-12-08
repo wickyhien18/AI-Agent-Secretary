@@ -32,7 +32,8 @@ SKIP_FINALIZER = os.getenv("SKIP_FINALIZER", "1") == "1"  # one-step read-only t
 SKIP_AFTER_WRITE = os.getenv("SKIP_AFTER_WRITE", "1") == "1"  # same, after a write that fully succeeded
 STOP_ON_DENIED = os.getenv("STOP_ON_DENIED", "1") == "1"  # a role/sign-in error ends the step at once
 CHECK_QUANTITIES = os.getenv("CHECK_QUANTITIES", "1") == "1"  # a written quantity must appear in the user's words
-CHECK_REASON = os.getenv("CHECK_REASON", "1") == "1"      # a stock-change reason must not just restate the request
+CHECK_REASON = os.getenv("CHECK_REASON", "1") == "1"  # a stock-change reason must not just restate the request
+CHECK_IDS = os.getenv("CHECK_IDS", "1") == "1"        # product_id / lot_id must come from a tool result
 RESTATING = ("theo yeu cau", "theo y kien", "as requested", "per request", "khong co ly do",
              "khong ro", "no reason", "n/a")
 RESTATING_VERBS = ("giam ", "tang ", "reduce", "decrease", "increase", "adjust", "dieu chinh")
@@ -445,6 +446,29 @@ def user_numbers(state: AgentState) -> set:
     return numbers_in(" ".join(humans))
 
 
+def positive_numbers_in(text: str) -> set:
+    """Numbers the user wrote WITHOUT a leading minus ('-50' gives nothing, 'ZZZ-9' still gives 9)."""
+    return {int(re.sub(r"[.,]", "", digits))
+            for sign, digits in re.findall(r"(?<!\w)([-\u2212\u2013])?(\d[\d.,]*)", text) if not sign}
+
+
+def user_positive_numbers(state: AgentState) -> set:
+    humans = [text_of(m.content) for m in state.get("messages", []) if m.type == "human"][-KEEP_TURNS:]
+    return positive_numbers_in(" ".join(humans))
+
+
+def seen_ids(state: AgentState, pattern: str) -> set:
+    """Ids (matched by the regex) that appear in tool results of the last KEEP_TURNS turns."""
+    messages = state.get("messages", [])
+    humans = [i for i, m in enumerate(messages) if m.type == "human"]
+    start = humans[-KEEP_TURNS] if len(humans) >= KEEP_TURNS else 0
+    found = set()
+    for m in messages[start:]:
+        if m.type == "tool":
+            found |= {int(x) for x in re.findall(pattern, text_of(m.content))}
+    return found
+
+
 def quantities_of(name: str, args: dict) -> list:
     if name == "adjust_stock":
         return [args.get("delta")]
@@ -477,10 +501,29 @@ def check_call(name: str, args: dict, state: AgentState):
                     "gave no reason, ask for it; if they did, call again with their words.")
     if CHECK_QUANTITIES and name in NEEDS_APPROVAL:
         given = user_numbers(state)
+        positive = user_positive_numbers(state)
         for qty in quantities_of(name, args):
             if isinstance(qty, (int, float)) and int(abs(qty)) not in given:
                 return (f"ERROR: The quantity {int(abs(qty))} was not given by the user. Never choose "
                         "or change a quantity yourself: ask the user how many, then call again.")
+            if (name == "draft_purchase_order" and isinstance(qty, (int, float))
+                    and int(abs(qty)) not in positive):
+                return (f"ERROR: The user wrote a negative quantity (-{int(abs(qty))}). Never drop the "
+                        "sign yourself: tell the user an order needs a positive quantity and ask "
+                        "what they want.")
+    if CHECK_IDS and name in NEEDS_APPROVAL:
+        if name == "draft_purchase_order":
+            known = seen_ids(state, r"(?<!\w)id=(\d+)")
+            for item in (args.get("items") or []):
+                pid = item.get("product_id") if isinstance(item, dict) else getattr(item, "product_id", None)
+                if isinstance(pid, int) and pid not in known:
+                    return (f"ERROR: product_id {pid} did not appear in any search result. Search for "
+                            "the product first and use the id from that result.")
+        elif name == "adjust_stock":
+            lot = args.get("lot_id")
+            if isinstance(lot, int) and lot not in seen_ids(state, r"lot_id=(\d+)"):
+                return (f"ERROR: lot_id {lot} did not appear in any search result. Search for the lot "
+                        "first and use the lot_id from that result.")
     if name in NEEDS_APPROVAL:
         return prevalidate(name, args)   # do not ask the user to approve an action that must fail
     return None
