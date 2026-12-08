@@ -8,15 +8,13 @@ max_retries = 0
 timeout = 60
 rpm = 10          # free tier says 15/min but 16/15 was seen with rpm=14: keep a margin
 
-# Second Gemini model: its quota is separate from the one above.
-# Fill in the exact model id shown in AI Studio, remove the leading '#', keep rpm at
-# (the limit shown in AI Studio's rate-limit page) minus 1.
-# [models.gemini-flash]
-# provider = "google"
-# model = "<exact id from AI Studio>"
-# max_retries = 0
-# timeout = 60
-# rpm = <limit - 1>
+# Second Gemini model: separate quota (15 RPM, 500 RPD in AI Studio), same API, same tool format.
+[models.gemini-31]
+provider = "google"
+model = "gemini-3.1-flash-lite"
+max_retries = 0
+timeout = 60
+rpm = 10
 
 # --- Groq (free tier limits are in TOKENS per minute/day, not requests, so no rpm) ---
 [models.gpt-oss]
