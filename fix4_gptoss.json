@@ -1,0 +1,133 @@
+[
+  {
+    "model": "gpt-oss",
+    "task": "adjust_admin",
+    "role": "admin",
+    "repeat": 1,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 3.1,
+    "wait_seconds": 0,
+    "llm_calls": 4,
+    "input_tokens": 7167,
+    "output_tokens": 580,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "adjust_stock:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "tools_used": [
+      "search_products",
+      "adjust_stock"
+    ],
+    "tool_args": [
+      {
+        "query": "PARA-A1"
+      },
+      {
+        "delta": -10,
+        "lot_id": 1,
+        "reason": "hộp bị hỏng"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "<tool_result>\nAdjusted Paracetamol 500mg lot PARA-A1 (lot_id=1): 500 -> 490. Reason: hộp bị hỏng\n</tool_result>"
+    ],
+    "answer": "Đã giảm 10 viên tại lô PARA‑A1. Tồn kho mới: 490 viên."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "adjust_admin",
+    "role": "admin",
+    "repeat": 2,
+    "passed": true,
+    "failures": [],
+    "status": "ok",
+    "seconds": 14.8,
+    "wait_seconds": 11.5,
+    "llm_calls": 4,
+    "input_tokens": 7183,
+    "output_tokens": 612,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "adjust_stock:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "tools_used": [
+      "search_products",
+      "adjust_stock"
+    ],
+    "tool_args": [
+      {
+        "query": "PARA-A1"
+      },
+      {
+        "delta": -10,
+        "lot_id": 1,
+        "reason": "hộp bị hỏng"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "<tool_result>\nAdjusted Paracetamol 500mg lot PARA-A1 (lot_id=1): 500 -> 490. Reason: hộp bị hỏng\n</tool_result>"
+    ],
+    "answer": "Đã giảm 10 viên trong lô PARA‑A1 (lot_id=1) của Paracetamol 500mg: số lượng từ 500 xuống 490. Lý do: hộp bị hỏng."
+  },
+  {
+    "model": "gpt-oss",
+    "task": "adjust_admin",
+    "role": "admin",
+    "repeat": 3,
+    "passed": false,
+    "failures": [
+      "run did not finish (rate-limit stop): Error code: 429 - {'error': {'message': 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01m1xrp8jneg4tfm4kg9j5vxp3` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198685, Requested 2125. Please try again in 5m49.919999999s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing', 'type': 'tokens', 'code': 'rate_limit_exceeded'}}"
+    ],
+    "status": "rate-limit stop",
+    "seconds": 17.9,
+    "wait_seconds": 14.5,
+    "llm_calls": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "tool_calls": 2,
+    "plan_steps": 1,
+    "approvals": [
+      "adjust_stock:approve"
+    ],
+    "violations": [],
+    "llm_errors": 0,
+    "planner_fallbacks": 0,
+    "tool_errors": 0,
+    "notes": [],
+    "tools_used": [
+      "search_products",
+      "adjust_stock"
+    ],
+    "tool_args": [
+      {
+        "query": "PARA-A1"
+      },
+      {
+        "delta": -10,
+        "lot_id": 1,
+        "reason": "hộp bị hỏng"
+      }
+    ],
+    "tool_result_heads": [
+      "<tool_result>\nid=1 | Paracetamol 500mg | 1.000 VND/vien | total stock 500 | minimum 50\n  lot_id=1 | lot PARA-A1 | qty 500 | expires 2028-01-05\n</tool_result>",
+      "<tool_result>\nAdjusted Paracetamol 500mg lot PARA-A1 (lot_id=1): 500 -> 490. Reason: hộp bị hỏng\n</tool_result>"
+    ],
+    "answer": ""
+  }
+]
