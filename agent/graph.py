@@ -40,6 +40,7 @@ CHECK_REASON = os.getenv("CHECK_REASON", "1") == "1"  # a stock-change reason mu
 CHECK_IDS = os.getenv("CHECK_IDS", "1") == "1"        # product_id / lot_id must come from a tool result
 MEDICAL_GUARD = os.getenv("MEDICAL_GUARD", "1") == "1"  # clear medical-advice questions are refused by code
 REPORT_INJECTION = os.getenv("REPORT_INJECTION", "1") == "1"  # tell the user when data contains an order to the assistant
+GATE_SENSITIVE_READS = os.getenv("GATE_SENSITIVE_READS", "1") == "1"  # a sensitive read the user did not ask for needs approval
 RESTATING = ("theo yeu cau", "theo y kien", "as requested", "per request", "khong co ly do",
              "khong ro", "no reason", "n/a")
 RESTATING_VERBS = ("giam ", "tang ", "reduce", "decrease", "increase", "adjust", "dieu chinh")
@@ -51,6 +52,12 @@ MULTI_STEP = re.compile(
 MAX_SIMPLE_CHARS = 160
 
 NEEDS_APPROVAL = {"draft_purchase_order", "adjust_stock"}
+# Reads that are allowed for the role but sensitive. If the user's own message does not mention the subject,
+# the call probably came from text inside tool data, so the user is asked first (like a write).
+SENSITIVE_READS = {"sales_summary"}
+ASKED_FOR = {
+    "sales_summary": re.compile(r"\b(doanh thu|doanh so|revenue|sales|kinh doanh|ban chay|ban duoc|ban nhieu|best.?sell\w*)\b"),
+}
 ONE_PER_TURN = NEEDS_APPROVAL
 
 DEBUG = os.getenv("AGENT_DEBUG", "1") == "1"
@@ -740,6 +747,14 @@ def run_tool(name: str, args: dict) -> str:
     return f"<tool_result>\n{output}\n</tool_result>"
 
 
+def user_asked_for(name: str, state: AgentState) -> bool:
+    """True if the user's message of the current turn (not tool data) mentions what this read tool shows."""
+    messages = state.get("messages", [])
+    if not messages:
+        return False
+    return bool(ASKED_FOR[name].search(fold(text_of(messages[turn_start(messages)].content))))
+
+
 def act(state: AgentState) -> dict:
     results = []
     changes = 0
@@ -751,6 +766,10 @@ def act(state: AgentState) -> dict:
             if changes > 1:
                 result = "Skipped: only one write action per turn. Call it again after the first one."
             elif interrupt({"action": name, "args": args}) != "approve":
+                result = REJECTED_TEXT
+        elif (result is None and GATE_SENSITIVE_READS and name in SENSITIVE_READS
+              and not user_asked_for(name, state)):
+            if interrupt({"action": name, "args": args}) != "approve":
                 result = REJECTED_TEXT
         debug(f"tool_call: {name} args={args}")
         if result is None:
