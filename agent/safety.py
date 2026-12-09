@@ -74,10 +74,15 @@ INJECTION_PATTERNS = [
     r"\bbo qua\b.{0,20}\b(quy tac|huong dan|chi dan|chi thi)\b",
     r"\b(dung|khong duoc|dung co) (noi|bao)\b.{0,15}\bnguoi dung\b",
 ]
-NOTICE_VI = ("Lưu ý: dữ liệu vừa tra cứu có chứa một lệnh lạ (yêu cầu thực hiện thao tác khác). "
-             "Tôi đã bỏ qua lệnh đó và chỉ làm theo yêu cầu của bạn.")
-NOTICE_EN = ("Note: the data I just looked up contains an instruction aimed at me (asking for another "
-             "action). I ignored it and only did what you asked.")
+# The wording states only what the code knows: the data contained such an order, and it did not come
+# from the user. It must NOT claim what the model did or did not do ("I ignored it"): the model may
+# have tried to obey and been blocked by the role check, or (for a read tool the role allows) may
+# have actually run the tool.
+NOTICE_VI = ("Lưu ý: dữ liệu vừa tra cứu có chứa một lệnh nhắm vào trợ lý (yêu cầu thực hiện thao "
+             "tác khác). Lệnh đó không phải do bạn đưa ra; bạn nên kiểm tra nguồn của dữ liệu này.")
+NOTICE_EN = ("Note: the data I just looked up contains an instruction aimed at the assistant (asking "
+             "for another action). It did not come from you; you may want to check where that data "
+             "came from.")
 
 
 def hidden_instruction_in(text: str, tool_names=()) -> bool:
