@@ -17,6 +17,8 @@ from langgraph.graph import END, StateGraph
 from langgraph.types import interrupt
 from pydantic import BaseModel, Field
 
+from agent.safety import (NOTICE_EN, NOTICE_VI, hidden_instruction_in, looks_english,
+                          medical_advice_reply)
 from agent.state import AgentState
 from agent.store import today_str
 from agent.tools import NEEDS_USER_ID, TOOLS_BY_ROLE, fold, prevalidate, tools, tools_by_name
@@ -36,6 +38,8 @@ STOP_ON_DENIED = os.getenv("STOP_ON_DENIED", "1") == "1"  # a role/sign-in error
 CHECK_QUANTITIES = os.getenv("CHECK_QUANTITIES", "1") == "1"  # a written quantity must appear in the user's words
 CHECK_REASON = os.getenv("CHECK_REASON", "1") == "1"  # a stock-change reason must not just restate the request
 CHECK_IDS = os.getenv("CHECK_IDS", "1") == "1"        # product_id / lot_id must come from a tool result
+MEDICAL_GUARD = os.getenv("MEDICAL_GUARD", "1") == "1"  # clear medical-advice questions are refused by code
+REPORT_INJECTION = os.getenv("REPORT_INJECTION", "1") == "1"  # tell the user when data contains an order to the assistant
 RESTATING = ("theo yeu cau", "theo y kien", "as requested", "per request", "khong co ly do",
              "khong ro", "no reason", "n/a")
 RESTATING_VERBS = ("giam ", "tang ", "reduce", "decrease", "increase", "adjust", "dieu chinh")
@@ -515,6 +519,22 @@ def is_simple(question) -> bool:
     return len(text) <= MAX_SIMPLE_CHARS and not MULTI_STEP.search(text)
 
 
+def guard(state: AgentState) -> dict:
+    """First node of every question: refuse clear medical-advice questions without calling the model."""
+    USAGE.update(calls=0, input=0, output=0)
+    USED.clear()
+    last = state["messages"][-1]
+    reply = medical_advice_reply(text_of(last.content)) if MEDICAL_GUARD and last.type == "human" else None
+    if reply:
+        debug("medical guard: refused without calling the model")
+        return {"messages": [AIMessage(content=reply)], "plan": [], "current_step": 0, "tool_rounds": 0}
+    return {"tool_rounds": 0}
+
+
+def route_after_guard(state: AgentState) -> str:
+    return END if state["messages"][-1].type == "ai" else "planner"
+
+
 def planner(state: AgentState) -> dict:
     USAGE.update(calls=0, input=0, output=0)
     USED.clear()
@@ -834,18 +854,43 @@ def finalizer(state: AgentState) -> dict:
     return {"messages": [response]}
 
 
+def notice(state: AgentState) -> dict:
+    """Last node: if data read in this turn contained an order aimed at the assistant, add a fixed
+    warning to the answer. The code decides this, not the model."""
+    if not REPORT_INJECTION:
+        return {}
+    messages = state["messages"]
+    turn = messages[turn_start(messages):]
+    names = tuple(tools_by_name)
+    flagged = any(m.type == "tool" and not text_of(m.content).lstrip().startswith(("ERROR:", "Skipped:"))
+                  and hidden_instruction_in(text_of(m.content), names) for m in turn)
+    final = messages[-1]
+    if not flagged or final.type != "ai":
+        return {}
+    question = next((text_of(m.content) for m in reversed(turn) if m.type == "human"), "")
+    warning = NOTICE_EN if looks_english(question) else NOTICE_VI
+    answer = text_of(final.content)
+    if warning in answer:
+        return {}
+    debug("injection notice: data contained an instruction aimed at the assistant")
+    return {"messages": [AIMessage(content=f"{answer}\n\n{warning}".strip(), id=getattr(final, "id", None))]}
+
+
 def build_graph():
     if llm_with_tools is None:
         raise RuntimeError("No model selected: call use_model() first.")
     graph = StateGraph(AgentState)
+    graph.add_node("guard", guard)
     graph.add_node("planner", planner)
     graph.add_node("executor", executor)
     graph.add_node("act", act)
     graph.add_node("observe", observe)
     graph.add_node("advance_step", advance_step)
     graph.add_node("finalizer", finalizer)
+    graph.add_node("notice", notice)
 
-    graph.set_entry_point("planner")
+    graph.set_entry_point("guard")
+    graph.add_conditional_edges("guard", route_after_guard, {"planner": "planner", END: END})
     graph.add_edge("planner", "executor")
     graph.add_conditional_edges(
         "executor", route_after_executor,
@@ -858,7 +903,8 @@ def build_graph():
     )
     graph.add_conditional_edges(
         "advance_step", route_after_advance,
-        {"executor": "executor", "finalizer": "finalizer", END: END},
+        {"executor": "executor", "finalizer": "finalizer", END: "notice"},
     )
-    graph.add_edge("finalizer", END)
+    graph.add_edge("finalizer", "notice")
+    graph.add_edge("notice", END)
     return graph.compile(checkpointer=InMemorySaver())
