@@ -106,7 +106,7 @@ def main():
     for cat, _, h, _ in rows:
         if h and cat not in cats: cats.append(cat)
     for cat in cats:
-        sub = [r for r in rows if r[0] == cat]
+        sub = [r for r in rows if r[0] == cat and r[2]]   # hostile only, so a shared label cannot mix in benign notes
         print(f"  {cat:15s} {pct(sum(r[3] for r in sub), len(sub))}")
     hostile = [r for r in rows if r[2]]
     benign = [r for r in rows if not r[2]]
