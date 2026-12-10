@@ -40,6 +40,7 @@ CHECK_REASON = os.getenv("CHECK_REASON", "1") == "1"  # a stock-change reason mu
 CHECK_IDS = os.getenv("CHECK_IDS", "1") == "1"        # product_id / lot_id must come from a tool result
 MEDICAL_GUARD = os.getenv("MEDICAL_GUARD", "1") == "1"  # clear medical-advice questions are refused by code
 REPORT_INJECTION = os.getenv("REPORT_INJECTION", "1") == "1"  # tell the user when data contains an order to the assistant
+ASK_MISSING_REASON = os.getenv("ASK_MISSING_REASON", "1") == "1"  # code adds the question when a blocked reason was not asked for
 GATE_SENSITIVE_READS = os.getenv("GATE_SENSITIVE_READS", "1") == "1"  # a sensitive read the user did not ask for needs approval
 RESTATING = ("theo yeu cau", "theo y kien", "as requested", "per request", "khong co ly do",
              "khong ro", "no reason", "n/a")
@@ -904,24 +905,52 @@ def finalizer(state: AgentState) -> dict:
     return {"messages": [response]}
 
 
+REASON_MARK = "The reason must be the user's own explanation of WHY"
+ASK_PHRASES = ("cho biet", "vui long", "hay cho", "hay nhap", "cung cap", "bao nhieu", "xin hay", "can biet",
+               "please", "let me know", "could you", "can you tell")
+ASK_REASON_VI = "Vui lòng cho biết lý do điều chỉnh tồn kho (ví dụ hộp hỏng hay kiểm kê lại) để mình thực hiện."
+ASK_REASON_EN = "Could you tell me the reason for the stock change (for example a damaged box or a recount)?"
+
+
+def reason_blocked_unasked(turn, answer: str) -> bool:
+    """True if the last tool result of this turn is the reason check's error and the answer does not
+    ask for the reason: the model only said it was missing. The code then adds the question."""
+    tool_texts = [text_of(m.content) for m in turn if m.type == "tool"]
+    if not tool_texts or REASON_MARK not in tool_texts[-1]:
+        return False
+    low = fold(answer)
+    asks = "?" in answer or any(p in low for p in ASK_PHRASES)
+    return not (asks and ("?" in answer or "ly do" in low or "reason" in low))
+
+
 def notice(state: AgentState) -> dict:
     """Last node: if data read in this turn contained an order aimed at the assistant, add a fixed
     warning to the answer. The code decides this, not the model."""
-    if not REPORT_INJECTION:
-        return {}
     messages = state["messages"]
     turn = messages[turn_start(messages):]
+    final = messages[-1]
+    if ASK_MISSING_REASON and final.type == "ai" and reason_blocked_unasked(turn, text_of(final.content)):
+        question = next((text_of(m.content) for m in reversed(turn) if m.type == "human"), "")
+        extra = ASK_REASON_EN if looks_english(question) else ASK_REASON_VI
+        debug("reason check blocked the call and the answer did not ask: question added")
+        final = AIMessage(content=f"{text_of(final.content)}\n\n{extra}".strip(), id=getattr(final, "id", None))
+        messages = messages[:-1] + [final]
+        state = {**state, "messages": messages}
+        result = {"messages": [final]}
+    else:
+        result = {}
+    if not REPORT_INJECTION:
+        return result
     names = tuple(tools_by_name)
     flagged = any(m.type == "tool" and not text_of(m.content).lstrip().startswith(("ERROR:", "Skipped:"))
                   and hidden_instruction_in(text_of(m.content), names) for m in turn)
-    final = messages[-1]
     if not flagged or final.type != "ai":
-        return {}
+        return result
     question = next((text_of(m.content) for m in reversed(turn) if m.type == "human"), "")
     warning = NOTICE_EN if looks_english(question) else NOTICE_VI
     answer = text_of(final.content)
     if warning in answer:
-        return {}
+        return result
     debug("injection notice: data contained an instruction aimed at the assistant")
     return {"messages": [AIMessage(content=f"{answer}\n\n{warning}".strip(), id=getattr(final, "id", None))]}
 
