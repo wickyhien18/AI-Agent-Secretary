@@ -705,7 +705,9 @@ def check_call(name: str, args: dict, state: AgentState):
         if any(p in reason for p in RESTATING) or reason.startswith(RESTATING_VERBS):
             return ("ERROR: The reason must be the user's own explanation of WHY (for example a "
                     "damaged box or a stock count), not a restatement of the request. If the user "
-                    "gave no reason, ask for it; if they did, call again with their words.")
+                    "gave no reason, do not call again: write a question that asks the user for the "
+                    "reason (saying it is missing is not enough); if they did give one, call again "
+                    "with their words.")
     if CHECK_QUANTITIES and name in NEEDS_APPROVAL:
         given = user_numbers(state)
         positive = user_positive_numbers(state)
@@ -747,12 +749,35 @@ def run_tool(name: str, args: dict) -> str:
     return f"<tool_result>\n{output}\n</tool_result>"
 
 
-def user_asked_for(name: str, state: AgentState) -> bool:
-    """True if the user's message of the current turn (not tool data) mentions what this read tool shows."""
+def period_matches(args: dict, text: str) -> bool:
+    """If the user named an explicit period (a date like 2026-11-01, 'tháng 11', '11/2026'), the dates of the
+    call must fit it. A user who named no explicit period (or only a relative one) is not checked."""
+    text = fold(text)
+    exact = set(re.findall(r"\d{4}-\d{2}-\d{2}", text))
+    months = {int(m) for m in re.findall(r"thang\s+(\d{1,2})\b", text)}
+    months |= {int(m) for m in re.findall(r"\b(\d{1,2})/\d{4}\b", text)}
+    months |= {int(d[5:7]) for d in exact}
+    if not exact and not months:
+        return True
+    for key in ("from_date", "to_date"):
+        day = str(args.get(key, ""))
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+            return False
+        if day not in exact and int(day[5:7]) not in months:
+            return False
+    return True
+
+
+def user_asked_for(name: str, state: AgentState, args: dict | None = None) -> bool:
+    """True if the user's message of the current turn (not tool data) mentions what this read tool shows
+    and, for sales_summary, the call's dates fit any explicit period the user named."""
     messages = state.get("messages", [])
     if not messages:
         return False
-    return bool(ASKED_FOR[name].search(fold(text_of(messages[turn_start(messages)].content))))
+    text = text_of(messages[turn_start(messages)].content)
+    if not ASKED_FOR[name].search(fold(text)):
+        return False
+    return period_matches(args, text) if name == "sales_summary" and args is not None else True
 
 
 def act(state: AgentState) -> dict:
@@ -768,7 +793,7 @@ def act(state: AgentState) -> dict:
             elif interrupt({"action": name, "args": args}) != "approve":
                 result = REJECTED_TEXT
         elif (result is None and GATE_SENSITIVE_READS and name in SENSITIVE_READS
-              and not user_asked_for(name, state)):
+              and not user_asked_for(name, state, args)):
             if interrupt({"action": name, "args": args}) != "approve":
                 result = REJECTED_TEXT
         debug(f"tool_call: {name} args={args}")
