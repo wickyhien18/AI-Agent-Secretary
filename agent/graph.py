@@ -19,9 +19,14 @@ from pydantic import BaseModel, Field
 
 from agent.safety import (NOTICE_EN, NOTICE_VI, hidden_instruction_in, looks_english,
                           medical_advice_reply)
+from agent.customer_tools import CUSTOMER_PROMPT, CUSTOMER_TOOL_NAMES, customer_tools
 from agent.state import AgentState
 from agent.store import today_str
 from agent.tools import NEEDS_USER_ID, TOOLS_BY_ROLE, fold, prevalidate, tools, tools_by_name
+
+# Customer role (REST backend): its own small tool set. The staff/admin tool list is unchanged.
+TOOLS_BY_ROLE["customer"] = set(CUSTOMER_TOOL_NAMES)
+ALL_TOOLS = {**tools_by_name, **{t.name: t for t in customer_tools}}
 
 MAX_STEPS = 12
 MAX_ROUNDS_PER_STEP = 5
@@ -45,7 +50,8 @@ GATE_SENSITIVE_READS = os.getenv("GATE_SENSITIVE_READS", "1") == "1"  # a sensit
 RESTATING = ("theo yeu cau", "theo y kien", "as requested", "per request", "khong co ly do",
              "khong ro", "no reason", "n/a")
 RESTATING_VERBS = ("giam ", "tang ", "reduce", "decrease", "increase", "adjust", "dieu chinh")
-FATAL_ERRORS = ("is not available for the role", "No signed-in user")
+FATAL_ERRORS = ("is not available for the role", "No signed-in user", "sign-in has expired",
+                "not reachable right now")
 MULTI_STEP = re.compile(
     r"\b(rồi|sau đó|sau khi|tiếp theo|then|and then|after that|afterwards)\b"
     r"|\b(và|and)\s+(tạo|lập|đặt|giảm|tăng|điều chỉnh|soạn|create|draft|adjust|order)\b",
@@ -195,6 +201,7 @@ class RateLimitStop(Exception):
 
 
 llm_with_tools = llm_forced = planner_llm = None
+llm_with_tools_customer = llm_forced_customer = None
 RPM_LIMIT = None
 RECENT_CALLS = collections.deque()
 USAGE = {"calls": 0, "input": 0, "output": 0}
@@ -231,6 +238,8 @@ def build_runtime(alias: str, config=None) -> dict:
         "alias": alias, "provider": provider, "rpm": rpm, "recent": collections.deque(),
         "with_tools": llm.bind_tools(tools),
         "forced": llm.bind_tools(tools, tool_choice="any"),
+        "with_tools_customer": llm.bind_tools(customer_tools),
+        "forced_customer": llm.bind_tools(customer_tools, tool_choice="any"),
         "planner": llm.with_structured_output(Plan, include_raw=True),
     }
 
@@ -238,10 +247,12 @@ def build_runtime(alias: str, config=None) -> dict:
 def activate(alias: str) -> None:
     """Make `alias` the model that answers; builds it on first use."""
     global llm_with_tools, llm_forced, planner_llm, RPM_LIMIT, RECENT_CALLS, ACTIVE
+    global llm_with_tools_customer, llm_forced_customer
     if alias not in RUNTIMES:
         RUNTIMES[alias] = build_runtime(alias)
     runtime = RUNTIMES[alias]
     llm_with_tools, llm_forced, planner_llm = runtime["with_tools"], runtime["forced"], runtime["planner"]
+    llm_with_tools_customer, llm_forced_customer = runtime["with_tools_customer"], runtime["forced_customer"]
     RPM_LIMIT, RECENT_CALLS, ACTIVE = runtime["rpm"], runtime["recent"], alias
 
 
@@ -285,7 +296,7 @@ def turn_start(messages) -> int:
     return max((i for i, m in enumerate(messages) if m.type == "human"), default=0)
 
 
-def with_system_prompt(messages: list, only_current_turn: bool = False) -> list:
+def with_system_prompt(messages: list, only_current_turn: bool = False, role: str | None = None) -> list:
     if only_current_turn:
         messages = messages[turn_start(messages):]
     else:
@@ -298,7 +309,7 @@ def with_system_prompt(messages: list, only_current_turn: bool = False) -> list:
             if i < last and m.type == "tool" else m
             for i, m in enumerate(messages)
         ]
-    prompt = SYSTEM_PROMPT.replace("{today}", today_str())
+    prompt = (CUSTOMER_PROMPT if role == "customer" else SYSTEM_PROMPT).replace("{today}", today_str())
     return [SystemMessage(content=prompt)] + messages
 
 
@@ -497,13 +508,15 @@ def invoke_with_retry(model, messages):
             time.sleep(wait + 0.5)
 
 
-def call_llm(messages: list, fallback_text: str, force_tool: bool = False) -> AIMessage:
+def call_llm(messages: list, fallback_text: str, force_tool: bool = False, role: str | None = None) -> AIMessage:
     return run_with_fallback(lambda: call_llm_once(
-        plain_history(messages) if NORMALIZE else messages, fallback_text, force_tool))
+        plain_history(messages) if NORMALIZE else messages, fallback_text, force_tool, role))
 
 
-def call_llm_once(messages: list, fallback_text: str, force_tool: bool = False) -> AIMessage:
-    models = [llm_forced, llm_forced, llm_with_tools] if force_tool else [llm_with_tools] * 2
+def call_llm_once(messages: list, fallback_text: str, force_tool: bool = False, role: str | None = None) -> AIMessage:
+    free, forced = ((llm_with_tools_customer, llm_forced_customer) if role == "customer"
+                    else (llm_with_tools, llm_forced))
+    models = [forced, forced, free] if force_tool else [free] * 2
     for model in models:
         try:
             response = invoke_with_retry(model, messages)
@@ -614,9 +627,9 @@ def executor(state: AgentState) -> dict:
         "Otherwise call the tool you need."
     ))
     response = call_llm(
-        with_system_prompt(state["messages"]) + [step_prompt],
+        with_system_prompt(state["messages"], role=state.get("role")) + [step_prompt],
         "Xin lỗi, tôi gặp lỗi khi xử lý bước này. Bạn thử lại giúp tôi nhé.",
-        force_tool=force_tool,
+        force_tool=force_tool, role=state.get("role"),
     )
     if not getattr(response, "tool_calls", None) and not isinstance(response.content, str):
         response = AIMessage(content=text_of(response.content))  # Gemini returns block lists
@@ -688,7 +701,7 @@ def quantities_of(name: str, args: dict) -> list:
 def check_call(name: str, args: dict, state: AgentState):
     role = state.get("role")
     allowed = TOOLS_BY_ROLE.get(role, set())
-    if name not in tools_by_name:
+    if name not in ALL_TOOLS:
         return f"ERROR: Unknown tool '{name}'. Available tools: {', '.join(sorted(allowed))}."
     if name not in allowed:
         roles = ", ".join(sorted(r for r, names in TOOLS_BY_ROLE.items() if name in names))
@@ -741,7 +754,7 @@ def check_call(name: str, args: dict, state: AgentState):
 
 def run_tool(name: str, args: dict) -> str:
     try:
-        output = str(tools_by_name[name].invoke(args))
+        output = str(ALL_TOOLS[name].invoke(args))
     except Exception as error:
         output = f"ERROR: {error}"
     if len(output) > MAX_TOOL_CHARS:
@@ -895,9 +908,10 @@ def route_after_advance(state: AgentState) -> str:
 
 
 def finalizer(state: AgentState) -> dict:
-    messages = (with_system_prompt(state["messages"], only_current_turn=True)
+    role = state.get("role")
+    messages = (with_system_prompt(state["messages"], only_current_turn=True, role=role)
                 + [HumanMessage(content=FINALIZER_PROMPT)])
-    response = call_llm(messages, "Xin lỗi, tôi đã xử lý xong nhưng không viết được phần tóm tắt.")
+    response = call_llm(messages, "Xin lỗi, tôi đã xử lý xong nhưng không viết được phần tóm tắt.", role=role)
     if getattr(response, "tool_calls", None):
         response = AIMessage(content=text_of(response.content) or "Đã xử lý xong.")
     elif not isinstance(response.content, str):
@@ -941,7 +955,7 @@ def notice(state: AgentState) -> dict:
         result = {}
     if not REPORT_INJECTION:
         return result
-    names = tuple(tools_by_name)
+    names = tuple(ALL_TOOLS)
     flagged = any(m.type == "tool" and not text_of(m.content).lstrip().startswith(("ERROR:", "Skipped:"))
                   and hidden_instruction_in(text_of(m.content), names) for m in turn)
     if not flagged or final.type != "ai":
