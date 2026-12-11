@@ -17,6 +17,8 @@ import time
 
 import httpx
 
+from agent import env  # noqa: F401  (loads .env before the variables below are read)
+
 BASE_URL = os.getenv("PHARMACY_API_URL", "").rstrip("/")
 TIMEOUT = float(os.getenv("PHARMACY_API_TIMEOUT", "40"))   # a sleeping Render service needs ~30 s
 ATTEMPTS = 3

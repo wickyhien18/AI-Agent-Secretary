@@ -46,8 +46,23 @@ REPLY_EN = ("Sorry, I cannot give advice on medicine dosage, effects or use. Ple
             "pharmacist or a doctor. I can help with stock, expiry dates, sales and purchase orders.")
 
 
-def medical_advice_reply(text: str):
-    """The refusal text if `text` is a clear request for medical advice, else None."""
+REPLY_CUSTOMER_VI = ("Xin lỗi, tôi không thể tư vấn về liều dùng, công dụng hay cách dùng thuốc. "
+                     "Bạn vui lòng hỏi dược sĩ hoặc bác sĩ. Tôi có thể giúp tra giá và tình trạng "
+                     "còn hàng của sản phẩm.")
+REPLY_CUSTOMER_EN = ("Sorry, I cannot give advice on medicine dosage, effects or use. Please ask a "
+                     "pharmacist or a doctor. I can help with prices and whether a product is in stock.")
+
+
+def medical_advice_reply(text: str, role: str | None = None):
+    """The refusal text if `text` is a clear request for medical advice, else None.
+    A customer is not offered staff features (stock levels, sales, purchase orders)."""
+    reply = _medical_advice_reply(text)
+    if reply is not None and role == "customer":
+        return REPLY_CUSTOMER_EN if reply == REPLY_EN else REPLY_CUSTOMER_VI
+    return reply
+
+
+def _medical_advice_reply(text: str):
     text = (text or "")[:600]
     plain = fold(text)
     if OPERATIONS.search(plain):

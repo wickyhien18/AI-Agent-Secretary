@@ -207,4 +207,32 @@ res2, fake2 = run("admin", "hi", user_id="u")
 staff_prompt = run.staff.seen[0][0].content
 check("an admin turn uses the staff model and the staff prompt, not the customer ones", res2["messages"][-1].content == "STAFF MODEL USED" and run.staff.q == [] and not fake2.seen and "operations assistant" in staff_prompt)
 
+# ------------------------------------------------------------------ medical refusal text per role
+from agent.safety import medical_advice_reply
+for q in ("Lipitor uống mấy viên một ngày?", "What is the dosage of Lipitor?"):
+    cust, staff = medical_advice_reply(q, "customer"), medical_advice_reply(q, "admin")
+    check(f"customer refusal ({q[:12]}...) offers only price/availability", cust and not any(w in cust.lower() for w in ("doanh thu", "đơn nhập", "tồn kho", "sales", "purchase", "stock levels")) and ("giá" in cust or "price" in cust))
+    check(f"staff refusal ({q[:12]}...) is unchanged", staff == medical_advice_reply(q) and ("doanh thu" in staff or "sales" in staff))
+check("the guard hands the customer text to the graph", "tra giá" in g.guard({"messages": [HumanMessage(content="Lipitor uống mấy viên một ngày?")], "role": "customer"})["messages"][0].content)
+check("a non-medical message is not refused for a customer", medical_advice_reply("Lipitor giá bao nhiêu?", "customer") is None)
+
+# ------------------------------------------------------------------ .env loading (a copy of env.py in a temp project, never the real .env)
+import shutil, subprocess, tempfile
+tmp = Path(tempfile.mkdtemp())
+(tmp / "agent").mkdir(); shutil.copy(ROOT / "agent" / "env.py", tmp / "agent" / "env.py"); (tmp / "agent" / "__init__.py").write_text("")
+(tmp / ".env").write_text("T_FROM_FILE=file\nT_BOTH=from-file\n")
+def env_run(cwd, extra):
+    code = f"import sys; sys.path.insert(0, {str(tmp)!r}); from agent import env; import os; print(os.getenv('T_FROM_FILE'), os.getenv('T_BOTH'))"
+    out = subprocess.run([sys.executable, "-c", code], cwd=cwd, capture_output=True, text=True, env={**os.environ, **extra})
+    return out.stdout.strip()
+os.environ.pop("T_FROM_FILE", None); os.environ.pop("T_BOTH", None)
+check(".env is read without exporting anything", env_run(str(tmp), {}) == "file from-file")
+check(".env is found from another working directory", env_run(tempfile.gettempdir(), {}) == "file from-file")
+check("a variable exported in the shell wins over .env", env_run(str(tmp), {"T_BOTH": "from-shell"}) == "file from-shell")
+shutil.rmtree(tmp)
+for f in ("agent/api_client.py", "agent/store.py", "agent/graph.py"):
+    src = (ROOT / f).read_text(encoding="utf-8")
+    first_read = min(i for i in (src.find("os.getenv"), src.find("os.environ")) if i >= 0)
+    check(f"{f} imports agent.env before its first environment read", 0 <= src.find("from agent import env") < first_read)
+
 n = sum(results); print(f"\n{n}/{len(results)} passed"); server.shutdown(); sys.exit(0 if n == len(results) else 1)

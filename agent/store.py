@@ -8,6 +8,8 @@ import random
 import sqlite3
 from datetime import date, timedelta
 
+from agent import env  # noqa: F401  (loads .env before the variables below are read)
+
 DB_PATH = os.getenv("PHARMACY_DB", "pharmacy.db")
 
 SCHEMA = """

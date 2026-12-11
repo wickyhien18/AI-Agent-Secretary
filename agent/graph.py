@@ -7,9 +7,7 @@ import time
 import tomllib
 from pathlib import Path
 from time import monotonic
-from dotenv import load_dotenv
-
-load_dotenv()
+from agent import env  # noqa: F401  (loads .env from the project root before any os.getenv below)
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -551,7 +549,8 @@ def guard(state: AgentState) -> dict:
     USAGE.update(calls=0, input=0, output=0)
     USED.clear()
     last = state["messages"][-1]
-    reply = medical_advice_reply(text_of(last.content)) if MEDICAL_GUARD and last.type == "human" else None
+    reply = (medical_advice_reply(text_of(last.content), state.get("role"))
+             if MEDICAL_GUARD and last.type == "human" else None)
     if reply:
         debug("medical guard: refused without calling the model")
         return {"messages": [AIMessage(content=reply)], "plan": [], "current_step": 0, "tool_rounds": 0}

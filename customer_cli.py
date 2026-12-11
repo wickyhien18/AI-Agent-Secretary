@@ -1,10 +1,11 @@
 """Terminal client for the customer role (REST backend).
 
-  export PHARMACY_API_URL=https://<backend>          (in .env or the shell)
-  export PHARMACY_TOKEN=<access token>               (optional; no token = guest, public product data only)
+  .env (project root):  PHARMACY_API_URL=https://<backend>
+                        PHARMACY_TOKEN=<access token>   (optional; no token = guest, public product data only)
+  (a variable exported in the shell wins over .env)
   python customer_cli.py
 
-The token is read from the environment or typed without echo; it is never taken from argv (it would
+The token is read from .env or the environment, or typed without echo; it is never taken from argv (it would
 show in the process list and shell history). The role comes from the backend, not from this program.
 """
 import getpass
@@ -12,6 +13,7 @@ import os
 import sys
 import uuid
 
+from agent import env  # noqa: F401  (loads .env first)
 from langchain_core.messages import HumanMessage
 
 from agent import api_client, graph as g, session
